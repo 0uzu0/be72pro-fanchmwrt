@@ -855,3 +855,57 @@ button.cbi-button {
 .mode-seg .seg-item:hover:not(.active) {
 	background: rgba(10,124,255,.08);
 }
+
+/* ============================================================
+ * be72 v2.3.5 视觉统一：令牌直接映射主题变量 + 消灭嵌套边框
+ * 主题（fanchmwrt）用 HSL 体系：--background-color-* / --text-color-* /
+ * --border-color-*。之前 --ds-* 是硬编码值，与主题面板色有偏差 ->
+ * 页面出现"内容块色调不统一"。
+ * ============================================================ */
+:root,
+[data-darkmode="true"] {
+	--ds-panel: var(--background-color-high, #fff);
+	--ds-panel2: var(--background-color-low, #f6f8fa);
+	--ds-line: var(--border-color-low, rgba(31, 35, 40, .1));
+	--ds-line2: var(--border-color-medium, rgba(31, 35, 40, .16));
+	--ds-text: var(--text-color-highest, #1f2328);
+	--ds-text2: var(--text-color-medium, #59636e);
+	--ds-text3: var(--text-color-low, #818b98);
+}
+
+/* 嵌套的内层块：去掉边框/底色/圆角（消灭「框中框」） */
+.cbi-section .cbi-section,
+.cbi-section .cbi-section-table,
+.cbi-section .cbi-section-node,
+.cbi-section .cbi-value,
+.fwx-form-card .cbi-section,
+.fwx-form-card .cbi-section-table,
+.fwx-form-card .cbi-section-node,
+.ds-card .cbi-section,
+.ds-card .cbi-section-table,
+.ds-card .cbi-section-node,
+.ds-card .ds-card,
+.mini .mini {
+	border: 0 !important;
+	background: transparent !important;
+	border-radius: 0 !important;
+	padding: 0 !important;
+	box-shadow: none !important;
+}
+
+/* 只有一个外层卡片着色，内层全部透传 */
+.cbi-section,
+.fwx-form-card,
+.dash .card,
+.mini,
+.ds-card {
+	background: var(--ds-panel) !important;
+}
+
+/* 表格行不再各带边框线堆叠：只保留行分隔的细线 */
+.cbi-section-table .cbi-section-table-row,
+.cbi-section-table tr {
+	background: transparent !important;
+	border-left: 0 !important;
+	border-right: 0 !important;
+}
