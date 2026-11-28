@@ -36,9 +36,9 @@
 <script>
 (function () {
 	var $=function(id){return document.getElementById(id);};
-	var BASE='<%=url("admin/record_whitelist/")%>';
-	function api(n,p){return new Promise(function(r){try{new XHR().get(BASE+n,p,function(x,b){try{r(JSON.parse(b));}catch(e){r(null);}});}catch(e){r(null);}});}
-	function post(n,d){return new Promise(function(r){try{new XHR().post(BASE+n,d,function(x,b){try{r(JSON.parse(b));}catch(e){r(null);}});}catch(e){r(null);}});}
+	var BASE='<%=url("admin/internet_record_whitelist_api/")%>';
+	function api(n,p){return new Promise(function(r){try{new XHR().get(BASE+n,p,function(x,b){try{r(typeof b==='string'?JSON.parse(b):b);}catch(e){r(null);}});}catch(e){r(null);}});}
+	function post(n,d){return new Promise(function(r){try{new XHR().post(BASE+n,d,function(x,b){try{r(typeof b==='string'?JSON.parse(b):b);}catch(e){r(null);}});}catch(e){r(null);}});}
 	function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 	function load(){
 		api('get_record_whitelist',{}).then(function(r){

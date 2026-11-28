@@ -35,8 +35,8 @@
 <script>
 (function(){
 	var $=function(i){return document.getElementById(i);};
-	function post(u,d){return new Promise(function(r){try{new XHR().post(u,d,function(x,b){try{r(JSON.parse(b));}catch(e){r(null);}});}catch(e){r(null);}});}
-	function api(u,p){return new Promise(function(r){try{new XHR().get(u,p,function(x,b){try{r(JSON.parse(b));}catch(e){r(null);}});}catch(e){r(null);}});}
+	function post(u,d){return new Promise(function(r){try{new XHR().post(u,d,function(x,b){try{r(typeof b==='string'?JSON.parse(b):b);}catch(e){r(null);}});}catch(e){r(null);}});}
+	function api(u,p){return new Promise(function(r){try{new XHR().get(u,p,function(x,b){try{r(typeof b==='string'?JSON.parse(b):b);}catch(e){r(null);}});}catch(e){r(null);}});}
 	function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 	function load(){
 		api('<%=url("admin/fwx/get_mac_filter_rules")%>',{}).then(function(r){

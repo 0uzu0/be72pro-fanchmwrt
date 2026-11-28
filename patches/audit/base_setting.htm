@@ -105,13 +105,13 @@
 	var $ = function (id) { return document.getElementById(id); };
 	function api(url, params) {
 		return new Promise(function (resolve) {
-			try { new XHR().get(url, params, function (x, b) { try { resolve(JSON.parse(b)); } catch (e) { resolve(null); } }); }
+			try { new XHR().get(url, params, function (x, b) { try { resolve(typeof b === 'string' ? JSON.parse(b) : b); } catch (e) { resolve(null); } }); }
 			catch (e) { resolve(null); }
 		});
 	}
 	function post(url, data) {
 		return new Promise(function (resolve) {
-			try { new XHR().post(url, data, function (x, b) { try { resolve(JSON.parse(b)); } catch (e) { resolve(null); } }); }
+			try { new XHR().post(url, data, function (x, b) { try { resolve(typeof b === 'string' ? JSON.parse(b) : b); } catch (e) { resolve(null); } }); }
 			catch (e) { resolve(null); }
 		});
 	}

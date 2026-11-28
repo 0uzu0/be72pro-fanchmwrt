@@ -130,7 +130,7 @@
 		return new Promise(function (resolve) {
 			try {
 				new XHR().get(BASE + name, params || null, function (x, body) {
-					try { resolve(JSON.parse(body)); } catch (e) { resolve(null); }
+					try { resolve(typeof body === 'string' ? JSON.parse(body) : body); } catch (e) { resolve(null); }
 				});
 			} catch (e) { resolve(null); }
 		});
@@ -209,10 +209,15 @@
 	var lastSample = null;
 	var IFACES = ['pppoe-wan', 'br-lan', 'eth1'];
 
-	L.require('rpc').then(function (rpc) {
-		callDevStatus = rpc.declare({ object: 'network.device', method: 'status', params: ['name'] });
-		sampleIfaces();
-	});
+	// rpc 模块不可用时只是少了接口速率条，不能影响其他卡片
+	try {
+		if (typeof L !== 'undefined' && L.require) {
+			L.require('rpc').then(function (rpc) {
+				callDevStatus = rpc.declare({ object: 'network.device', method: 'status', params: ['name'] });
+				sampleIfaces();
+			}).catch(function () {});
+		}
+	} catch (e) {}
 
 	function sampleIfaces() {
 		if (!callDevStatus) return;

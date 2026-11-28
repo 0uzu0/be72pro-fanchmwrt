@@ -36,7 +36,7 @@
 <script>
 (function () {
 	var $=function(id){return document.getElementById(id);};
-	function api(u,p){return new Promise(function(r){try{new XHR().get(u,p,function(x,b){try{r(JSON.parse(b));}catch(e){r(null);}});}catch(e){r(null);}});}
+	function api(u,p){return new Promise(function(r){try{new XHR().get(u,p,function(x,b){try{r(typeof b==='string'?JSON.parse(b):b);}catch(e){r(null);}});}catch(e){r(null);}});}
 	api('<%=url("admin/fwx/get_feature_info")%>',{}).then(function(r){
 		var d=r&&r.data; if(!d) return;
 		$('f-ver').textContent=d.version||'--';

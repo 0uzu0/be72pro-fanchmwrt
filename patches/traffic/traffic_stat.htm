@@ -70,7 +70,7 @@
 	var $ = function (id) { return document.getElementById(id); };
 	function api(url, params) {
 		return new Promise(function (resolve) {
-			try { new XHR().get(url, params, function (x, b) { try { resolve(JSON.parse(b)); } catch (e) { resolve(null); } }); }
+			try { new XHR().get(url, params, function (x, b) { try { resolve(typeof b === 'string' ? JSON.parse(b) : b); } catch (e) { resolve(null); } }); }
 			catch (e) { resolve(null); }
 		});
 	}
@@ -83,7 +83,7 @@
 	}
 
 	// 今日总量（真实 flow 字段）
-	api('<%=url("admin/fwx/get_dashboard_common")%>', {}).then(function (r) {
+	api('<%=url("admin/dashboard_api/get_dashboard_common")%>', {}).then(function (r) {
 		var sys = r && r.data && r.data.system_status;
 		var f = (sys && sys.flow) || {};
 		$('t-up').textContent = fmtB(f.today_up);
@@ -91,7 +91,7 @@
 	});
 
 	// 今日用户流量排行（真实 per-user 累计）
-	api('<%=url("admin/fwx/get_daily_top_users")%>', {}).then(function (r) {
+	api('<%=url("admin/dashboard_api/get_daily_top_users")%>', {}).then(function (r) {
 		var users = (r && r.data && r.data.users) || [];
 		var box = $('t-ranks');
 		if (!users.length) { box.innerHTML = '<div class="sub-text">今日暂无记录</div>'; return; }
@@ -107,7 +107,7 @@
 	});
 
 	// 会话曲线（真实 history_session）
-	api('<%=url("admin/session_stat/get_history_session")%>', {}).then(function (r) {
+	api('<%=url("admin/session_stat_api/get_history_session")%>', {}).then(function (r) {
 		var d = r && r.data;
 		if (!d || !d.list) { return; }
 		$('t-cur').textContent = d.current != null ? d.current : '--';
