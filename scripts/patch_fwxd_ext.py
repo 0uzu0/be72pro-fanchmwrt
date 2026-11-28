@@ -740,13 +740,19 @@ end
 """
         RM_ACCEL_CALL_ANCHOR = ("        end)" + chr(10)
                                 + "        " + chr(10)
-                                + "        if not ok then")
+                                + "        if not ok then" + chr(10)
+                                + '            log("ERROR processing rules: " .. tostring(err))' + chr(10)
+                                + "        end")
         RM_ACCEL_CALL_ADD = ("        end)" + chr(10)
                              + "        " + chr(10)
                              + "        -- be72: 加速类别 -> app_id 位图同步（uci fwx.accel.*）" + chr(10)
                              + "        local aok, aerr = pcall(check_and_apply_accel)" + chr(10)
                              + "        if not aok then" + chr(10)
                              + '            log("ERROR accel sync: " .. tostring(aerr))' + chr(10)
+                             + "        end" + chr(10)
+                             + "        " + chr(10)
+                             + "        if not ok then" + chr(10)
+                             + '            log("ERROR processing rules: " .. tostring(err))' + chr(10)
                              + "        end")
         RM_ACCEL_CALL_TAIL = """
 
