@@ -677,11 +677,22 @@ def main():
 local accel_ids_state = nil
 
 local function build_accel_id_list()
+    -- be72: accel 段在设备上可能是匿名段（config accel 无名字 -> @accel[0]），
+    -- 单纯 uci get("fwx","accel",x) 读不到 -> 位图永远空。这里两种都试。
+    local function accel_opt(opt)
+        local c = uci.cursor()
+        local v = tonumber(c:get("fwx", "accel", opt))
+        if v == nil then
+            v = tonumber(c:get("fwx", "@accel[0]", opt))
+        end
+        c:unload("fwx")
+        return v or 0
+    end
     local on = {
-        game = get_uci_enable("fwx", "accel", "game"),
-        video = get_uci_enable("fwx", "accel", "video"),
-        download = get_uci_enable("fwx", "accel", "download"),
-        office = get_uci_enable("fwx", "accel", "office"),
+        game = accel_opt("game"),
+        video = accel_opt("video"),
+        download = accel_opt("download"),
+        office = accel_opt("office"),
     }
     local class_map = {
         game = { "game" },
