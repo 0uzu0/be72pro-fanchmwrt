@@ -13,6 +13,11 @@
 			<tbody id="af-body"><tr><td colspan="3" class="ds-hint-td">加载中…</td></tr></tbody></table>
 		</div>
 		<div class="ds-card">
+			<h3>最近被拦截 <span class="ds-tag ds-tag-red" id="af-drop-count">0</span></h3>
+			<div class="ds-hint">来自 DPI 的实时拦截记录（active_app.drop=1），只读。</div>
+			<div class="dev-list" id="af-drop"><div class="sub-text">暂无拦截</div></div>
+		</div>
+		<div class="ds-card">
 			<h3>活跃应用 <a class="more" href="<%=url("admin/fwx_parental_control/advance")%>">高级设置</a></h3>
 			<div class="ds-hint">实时连接中的应用，点「禁止」立即加入过滤规则。</div>
 			<div class="dev-list" id="af-live"><div class="sub-text">加载中…</div></div>
@@ -62,6 +67,18 @@
 		api('<%=url("admin/fwx/get_dashboard_common")%>',{}).then(function(r){
 			var d=r&&r.data&&r.data.active_app;
 			var list=(d&&d.list)||[];
+			// 被拦截记录（drop=1，真实字段）
+			var drops=list.filter(function(a){ return Number(a.drop)===1; });
+			var dc=document.getElementById('af-drop-count');
+			if(dc) dc.textContent=drops.length;
+			var dbox=document.getElementById('af-drop');
+			if(dbox){
+				dbox.innerHTML = drops.length ? drops.slice(0,8).map(function(a){
+					return '<div class="dev-row"><div class="dev-ico" style="color:#d33">✕</div>'+
+					'<div class="dev-main"><div class="nm">'+esc(a.name||'未知应用')+'</div>'+
+					'<div class="meta">'+esc(a.domain||a.mac||'')+'</div></div></div>';
+				}).join('') : '<div class="sub-text">暂无拦截</div>';
+			}
 			var box=$('af-live');
 			if(!list.length){box.innerHTML='<div class="sub-text">当前无活跃连接</div>';return;}
 			var seen={};

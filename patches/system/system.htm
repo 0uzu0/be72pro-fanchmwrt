@@ -22,6 +22,12 @@
 			<div class="ds-hint">以上全部来自 fwxd 运行时真实读取</div>
 		</div>
 		<div class="ds-card">
+			<h3>配置备份</h3>
+			<div class="ds-hint">汇总审计设置 / 记录白名单 / 上网黑名单 / 应用过滤 / MAC 过滤 / 特征库信息为 JSON 文件，可离线存档。恢复请按文件内容在对应页面逐项导入。</div>
+			<div class="ds-actions"><button class="btn" id="s-export">导出配置 JSON</button></div>
+			<div class="ds-hint" id="s-export-state"></div>
+		</div>
+		<div class="ds-card">
 			<h3>界面设置</h3>
 			<div class="form-grid">
 				<label>主题模式</label>
@@ -78,6 +84,40 @@
 		var d=(r&&r.data)||{}; var sys=d.system_status||d;
 		$('d-fwxver').textContent=sys.fwx_version||'--';
 		$('d-kernel2').textContent=sys.kernel_version||'--';
+	});
+
+	// 配置备份：并发拉取 6 个真实配置接口，打包下载
+	var EXPORT_URLS = {
+		record: '<%=url("admin/internet_record/get_record_base")%>',
+		whitelist: '<%=url("admin/internet_record_whitelist_api/get_record_whitelist")%>',
+		blacklist: '<%=url("admin/fwx/get_mac_blacklist")%>',
+		appfilter: '<%=url("admin/fwx/get_filter_rules")%>',
+		macfilter: '<%=url("admin/fwx/get_mac_filter_rules")%>',
+		feature: '<%=url("admin/fwx/get_feature_info")%>'
+	};
+	$('s-export').addEventListener('click', function () {
+		var st = $('s-export-state');
+		st.textContent = '正在汇总…';
+		var keys = Object.keys(EXPORT_URLS);
+		Promise.all(keys.map(function (k) {
+			return api(EXPORT_URLS[k], {});
+		})).then(function (rs) {
+			var out = { exported_at: new Date().toISOString(), source: 'be72pro-fwx', data: {} };
+			var ok = 0;
+			keys.forEach(function (k, i) {
+				out.data[k] = (rs[i] && rs[i].data) || null;
+				if (rs[i] && rs[i].data) ok++;
+			});
+			try {
+				var blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+				var a = document.createElement('a');
+				a.href = URL.createObjectURL(blob);
+				a.download = 'fwx-config-' + Date.now() + '.json';
+				document.body.appendChild(a); a.click(); document.body.removeChild(a);
+				setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+				st.textContent = '已导出 ' + ok + '/' + keys.length + ' 项';
+			} catch (e) { st.textContent = '导出失败：' + e; }
+		});
 	});
 
 	$('s-save').addEventListener('click',function(){

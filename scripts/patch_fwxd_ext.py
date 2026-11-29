@@ -148,6 +148,18 @@ VISIT_LIST_INSERT = """
 """
 
 
+MISSES = []
+
+
+def miss(msg):
+    """锚点未命中：记入汇总；main 末尾统一判定是否中止构建。
+    历史事故：锚点失配只打警告 -> 补丁"看起来成功"但功能缺失（accel_opt
+    没进包、rule_manager 多余 end 等）。默认改为构建失败（FWX_ALLOW_MISS=1
+    可临时放宽）。"""
+    MISSES.append(str(msg))
+    miss("" + str(msg))
+
+
 def die(msg):
     print("  [x] " + msg)
     sys.exit(2)
@@ -252,7 +264,7 @@ def apply_batch2(uc_path):
     todo = []
     if RB_MARK not in src:
         if s_count(src, RB_ANCHOR) != 1:
-            print("  [!] record_base 锚点不唯一或缺失，未补 base_data_path")
+            miss("record_base 锚点不唯一或缺失，未补 base_data_path")
         else:
             src = src.replace(RB_ANCHOR, RB_INSERT, 1)
             todo.append("base_data_path")
@@ -260,7 +272,7 @@ def apply_batch2(uc_path):
                 f.write(src)
     if DS_MARK not in src:
         if s_count(src, DS_ANCHOR) != 1:
-            print("  [!] dashboard 锚点不唯一或缺失，未补 port_status")
+            miss("dashboard 锚点不唯一或缺失，未补 port_status")
         else:
             src = src.replace(DS_ANCHOR, DS_INSERT, 1)
             todo.append("port_status")
@@ -294,7 +306,7 @@ def apply_main_custom(main_path):
         print("  [skip] main.c 已含自定义特征下发")
         return 0
     if src.count(MAIN_ANCHOR) != 1:
-        print("  [!] main.c 锚点出现 %d 次，未注入自定义特征下发" % src.count(MAIN_ANCHOR))
+        miss("main.c 锚点出现 %d 次，未注入自定义特征下发" % src.count(MAIN_ANCHOR))
         return 2
     src = src.replace(MAIN_ANCHOR, MAIN_INSERT, 1)
     with open(main_path, "w", encoding="utf-8", errors="surrogateescape") as f:
@@ -330,7 +342,7 @@ def apply_host_fallback(ubus_path):
         print("  [skip] hostname 兜底已是目标状态")
         return 0
     if src.count(HOST_ANCHOR) != 1:
-        print("  [!] hostname 兜底锚点出现 %d 次，跳过" % src.count(HOST_ANCHOR))
+        miss("hostname 兜底锚点出现 %d 次，跳过" % src.count(HOST_ANCHOR))
         return 2
     src = src.replace(HOST_ANCHOR, HOST_INSERT, 1)
     with open(ubus_path, "w", encoding="utf-8", errors="surrogateescape") as f:
@@ -385,13 +397,13 @@ def apply_cpu_sample(ubus_path):
     # 定位：含 "top -n 1" 的行；向上找 memset(result 行；向下找 else 块结束 "    }"
     top_idx = next((i for i, ln in enumerate(lines) if "top -n 1" in ln), -1)
     if top_idx < 0:
-        print("  [!] 找不到 top -n 1（CPU 采样锚点）")
+        miss("找不到 top -n 1（CPU 采样锚点）")
         return 2
     start = top_idx
     while start > 0 and "memset(result, 0, sizeof(result));" not in lines[start]:
         start -= 1
     if "memset(result, 0, sizeof(result));" not in lines[start]:
-        print("  [!] 找不到 memset(result 锚点")
+        miss("找不到 memset(result 锚点")
         return 2
     end = top_idx
     while end < len(lines) - 1 and lines[end].strip() != "}":
@@ -469,7 +481,7 @@ def main():
         changed = True
         print("  [+] fwx_ubus.c：get_user_records 两个循环插入白名单过滤")
     else:
-        print("  [!] get_user_records 锚点出现 %d 次（期望 %d），跳过存量记录过滤" % (
+        miss("get_user_records 锚点出现 %d 次（期望 %d），跳过存量记录过滤" % (
             n, USER_RECORDS_EXPECTED))
 
     # 白名单过滤：visit_list
@@ -481,7 +493,7 @@ def main():
         changed = True
         print("  [+] fwx_ubus.c：visit_list 插入白名单过滤")
     else:
-        print("  [!] visit_list 锚点未找到，跳过访问明细过滤")
+        miss("visit_list 锚点未找到，跳过访问明细过滤")
 
     if changed:
         with open(ubus, "w", encoding="utf-8", errors="surrogateescape") as f:
@@ -509,7 +521,7 @@ def main():
             f.write(utext)
         print("  [+] fwx_user.c：add_user_record 插入写入侧白名单过滤")
     else:
-        print("  [!] add_user_record 锚点异常，跳过写入侧过滤（读取侧过滤仍在）")
+        miss("add_user_record 锚点异常，跳过写入侧过滤（读取侧过滤仍在）")
 
     # ---------- 3b. rule_manager.lua：设备黑名单的执行链 ----------
     # 25.12 的黑名单生效机制：rule_manager（fwxd 的规则守护）把
@@ -519,7 +531,7 @@ def main():
     # 以下 Lua 全部取自 25.12 原文（自包含、空格缩进），锚点式插入。
     lua = os.path.join(tree, FWXD_TOP_REL, "files", "rule_manager.lua")
     if not os.path.isfile(lua):
-        print("  [!] 找不到 rule_manager.lua，跳过黑名单执行链")
+        miss("找不到 rule_manager.lua，跳过黑名单执行链")
     else:
         with open(lua, "r", encoding="utf-8", errors="surrogateescape") as f:
             ltext = f.read().replace("\r\n", "\n")   # be72: vendor CRLF -> LF
@@ -539,7 +551,7 @@ def main():
                 lchanged = True
                 print("  [+] rule_manager.lua：BLACKLIST 规则常量")
             else:
-                print("  [!] rule_manager: 常量锚点未命中")
+                miss("rule_manager: 常量锚点未命中")
 
         # 2) load_mac_blacklist()（25.12 原样，含 get_list 探测降级）
         if "local function load_mac_blacklist()" not in ltext:
@@ -593,7 +605,7 @@ def main():
                 '\n')
             b = 'local function init_single_mac_rule()\n'
             if b not in ltext:
-                print("  [!] rule_manager: init_single_mac_rule 锚点未命中")
+                miss("rule_manager: init_single_mac_rule 锚点未命中")
             else:
                 ltext = ltext.replace(b, lfn + b, 1)
                 lchanged = True
@@ -629,7 +641,7 @@ def main():
                 '\n')
             c = 'local function process_appfilter_rules(current_info)\n'
             if c not in ltext:
-                print("  [!] rule_manager: process_appfilter_rules 锚点未命中")
+                miss("rule_manager: process_appfilter_rules 锚点未命中")
             else:
                 ltext = ltext.replace(c, lsfn + c, 1)
                 lchanged = True
@@ -639,7 +651,7 @@ def main():
         if "sync_blacklist_mac_rule()" in ltext and "            sync_blacklist_mac_rule()" not in ltext:
             d = "            process_macfilter_rules(current_info)\n"
             if d not in ltext:
-                print("  [!] rule_manager: 主循环锚点未命中")
+                miss("rule_manager: 主循环锚点未命中")
             else:
                 ltext = ltext.replace(d, d + "            sync_blacklist_mac_rule()\n", 1)
                 lchanged = True
@@ -662,7 +674,7 @@ def main():
                 lchanged = True
                 print("  [+] rule_manager.lua：%d 处初始化路径创建黑名单规则" % hits)
             else:
-                print("  [!] rule_manager: init_single_mac_rule() 调用点未命中")
+                miss("rule_manager: init_single_mac_rule() 调用点未命中")
 
         if lchanged:
             with open(lua, "w", encoding="utf-8", errors="surrogateescape") as f:
@@ -779,7 +791,7 @@ end
                 f.write(ltext)
             print("  [+] rule_manager.lua：四类加速同步已接入")
         else:
-            print("  [!] rule_manager 加速同步锚点未命中（def=%d, call=%d）" % (
+            miss("rule_manager 加速同步锚点未命中（def=%d, call=%d）" % (
                 ltext.count(RM_ACCEL_DEF_ANCHOR), ltext.count(RM_ACCEL_CALL_ANCHOR)))
 
     # ---------- 4. src/Makefile：OBJS ----------
@@ -810,7 +822,7 @@ end
     # Makefile 命令行以 tab 开头，锚点必须含 tab。
     mk_top = os.path.join(tree, MK_TOP_REL)
     if not os.path.isfile(mk_top):
-        print("  [!] 找不到顶层 %s，跳过 mac_blacklist.config 安装" % MK_TOP_REL)
+        miss("找不到顶层 %s，跳过 mac_blacklist.config 安装" % MK_TOP_REL)
     else:
         with open(mk_top, "r", encoding="utf-8", errors="surrogateescape") as f:
             top_text = f.read()
@@ -821,7 +833,7 @@ end
         # 记录白名单（fwx_record.@whitelist[0].whitelist）。两者都是 25.12
         # 才有的包，24.10 缺文件时写入会失败，必须随包安装。
         if prev not in top_text:
-            print("  [!] 顶层 Makefile 安装行锚点未找到——mac_blacklist / fwx_record 的 uci 包将不存在")
+            miss("顶层 Makefile 安装行锚点未找到——mac_blacklist / fwx_record 的 uci 包将不存在")
         else:
             for cfg in ("mac_blacklist", "fwx_record"):
                 need = "%s.config $(1)/etc/config/%s" % (cfg, cfg)
@@ -906,6 +918,17 @@ end
                 die("自校验失败：files/%s.config 没落地" % cfg)
 
     print("  ✔ 自校验通过：%d 个接口在分派表中，源文件与过滤就位" % len(apis))
+
+    if MISSES:
+        print()
+        print("  [x] %d 处补丁锚点未命中 —— 功能会静默缺失，构建中止：" % len(MISSES))
+        for m_ in MISSES:
+            print("      -", m_)
+        if os.environ.get("FWX_ALLOW_MISS") == "1":
+            print("  [!] FWX_ALLOW_MISS=1：按要求忽略继续（功能可能不完整）")
+        else:
+            print("  [i] 修锚点后重试；确需跳过请设 FWX_ALLOW_MISS=1")
+            return 3
     return 0
 
 
