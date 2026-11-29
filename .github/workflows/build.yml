@@ -80,6 +80,13 @@ jobs:
             upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
           sudo timedatectl set-timezone "$TZ"
 
+      - name: Lint (fast gate)
+        run: |
+          set -e
+          sudo apt-get install -y -qq lua5.1 >/dev/null 2>&1 || true
+          sudo ln -sf /usr/bin/lua5.1 /usr/bin/lua 2>/dev/null || true
+          python3 scripts/lint_all.py
+
       - name: Check fwxd API definitions
         run: |
           python3 - <<'PY'

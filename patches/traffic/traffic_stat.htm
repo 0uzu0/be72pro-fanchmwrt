@@ -34,6 +34,11 @@
 			<div class="bars" id="t-ranks"><div class="sub-text">加载中…</div></div>
 		</div>
 		<div class="ds-card">
+			<h3>今日流量（逐小时）<span class="ds-tag ds-tag-mute">本机快照</span></h3>
+			<svg id="h-chart" viewBox="0 0 300 100" preserveAspectRatio="none" style="width:100%;height:120px;"></svg>
+			<div class="ds-hint">每 5 分钟记录一次今日累计，滚动保留 24 小时（数据为本机真实采样，首次打开开始积累）</div>
+		</div>
+		<div class="ds-card">
 			<h3>会话曲线 <span class="ds-tag ds-tag-mute" id="t-range">最近 60 分钟</span></h3>
 			<svg id="t-chart" viewBox="0 0 300 110" preserveAspectRatio="none" style="width:100%;height:130px;"><polyline id="t-line" fill="none" stroke="var(--ds-accent, #0a7cff)" stroke-width="2" points=""></polyline></svg>
 			<div class="ds-hint">点数 <span id="t-points">--</span> · 数据来自内核 DPI 会话统计</div>
@@ -88,7 +93,35 @@
 		var f = (sys && sys.flow) || {};
 		$('t-up').textContent = fmtB(f.today_up);
 		$('t-down').textContent = fmtB(f.today_down);
+		hourlySnapshot(f);
 	});
+
+	// 逐小时流量快照（localStorage，滚动 24 条）
+	function hourlySnapshot(flow) {
+		if (!flow) return;
+		var key = 'fwx_flow_hourly', arr = [];
+		try { arr = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { arr = []; }
+		var h = new Date().getHours(), last = arr[arr.length - 1];
+		if (last && last.h === h) { last.up = flow.today_up || 0; last.down = flow.today_down || 0; }
+		else { arr.push({ h: h, up: flow.today_up || 0, down: flow.today_down || 0 }); }
+		if (arr.length > 24) arr = arr.slice(-24);
+		try { localStorage.setItem(key, JSON.stringify(arr)); } catch (e) {}
+		renderHourly(arr);
+	}
+	function renderHourly(arr) {
+		var svg = document.getElementById('h-chart');
+		if (!svg) return;
+		if (!arr.length) { svg.innerHTML = '<text x="10" y="52" fill="#888" font-size="9">暂无快照</text>'; return; }
+		var max = 1;
+		arr.forEach(function (x) { max = Math.max(max, x.down || 0); });
+		var bw = 300 / Math.max(arr.length, 1);
+		svg.innerHTML = arr.map(function (x, i) {
+			var hh = (x.down || 0) / max * 88;
+			return '<rect x="' + (i * bw + 1).toFixed(1) + '" y="' + (96 - hh).toFixed(1) +
+				'" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="' + hh.toFixed(1) +
+				'" fill="var(--ds-accent, #0a7cff)" opacity="0.7"/>';
+		}).join('');
+	}
 
 	// 今日用户流量排行（真实 per-user 累计）
 	api('<%=url("admin/dashboard_api/get_daily_top_users")%>', {}).then(function (r) {

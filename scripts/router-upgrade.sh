@@ -233,3 +233,17 @@ fi
 log "已记录组件版本：v${m_version:-?} (build ${m_build:-?}) → /etc/fwx_pkg_version"
 
 echo "[upgrade] 完成（v${m_version:-?} / build ${m_build:-?}）。界面刷新一下（CSS/JS 有浏览器缓存，必要时 Ctrl+F5）。"
+
+# ---------- 7. 自检快照（供用户/自动化读取；任何一项失败都不影响已完成的升级） ----------
+{
+	printf '{\n'
+	printf '  "version": "%s",\n' "${m_version:-?}"
+	printf '  "build": "%s",\n' "${m_build:-?}"
+	printf '  "fwxd": %s,\n' "$(ubus call fwx common '{"api":"get_dashboard_common","data":{}}' 2>/dev/null | grep -q '"code": 2000' && echo true || echo false)"
+	printf '  "accel_ids": %s,\n' "$([ -e /proc/sys/fwx/accel_ids ] && echo true || echo false)"
+	printf '  "rule_manager": %s,\n' "$(pidof rule_manager >/dev/null 2>&1 && echo true || echo false)"
+	printf '  "accel_page": %s,\n' "$([ -f /usr/lib/lua/luci/controller/fwx_accel.lua ] && echo true || echo false)"
+	printf '  "feature_count": %s\n' "$(cat /proc/sys/fwx/feature_count 2>/dev/null || echo 0)"
+	printf '}\n'
+} > /etc/fwx_selftest.json 2>/dev/null || true
+log "自检快照 → /etc/fwx_selftest.json"

@@ -14,6 +14,14 @@
 			<div class="kv"><span>温度</span><span id="s-temp">--</span></div>
 		</div>
 		<div class="ds-card">
+			<h3>依赖能力</h3>
+			<div class="kv"><span>特征库版本</span><span id="d-feat-ver">--</span></div>
+			<div class="kv"><span>已加载特征</span><span id="d-feat-count">--</span></div>
+			<div class="kv"><span>DPI 模块</span><span id="d-fwxver">--</span></div>
+			<div class="kv"><span>内核版本</span><span id="d-kernel2">--</span></div>
+			<div class="ds-hint">以上全部来自 fwxd 运行时真实读取</div>
+		</div>
+		<div class="ds-card">
 			<h3>界面设置</h3>
 			<div class="form-grid">
 				<label>主题模式</label>
@@ -60,6 +68,18 @@
 		$('s-temp').textContent=(sys.cpu_temp||d.cpu_temp||'--')+' ℃';
 		if(d.theme_mode!==undefined) $('s-theme').value=String(d.theme_mode);
 	});
+	// 依赖能力：特征库版本/条数（get_feature_info，真实）
+	api('<%=url("admin/fwx/get_feature_info")%>',{}).then(function(r){
+		var d=(r&&r.data)||{};
+		$('d-feat-ver').textContent=d.version||'--';
+		$('d-feat-count').textContent=(d.feature_count!=null?d.feature_count:(d.count!=null?d.count:'--'))+' 条';
+	});
+	api('<%=url("admin/fwx/get_system_info")%>',{}).then(function(r){
+		var d=(r&&r.data)||{}; var sys=d.system_status||d;
+		$('d-fwxver').textContent=sys.fwx_version||'--';
+		$('d-kernel2').textContent=sys.kernel_version||'--';
+	});
+
 	$('s-save').addEventListener('click',function(){
 		post('<%=url("admin/fwx/set_system_info")%>',{theme_mode:Number($('s-theme').value)}).then(function(){alert('已保存，刷新页面生效');});
 	});

@@ -168,6 +168,34 @@ if os.path.isfile(dash_src):
     check(sum(1 if c == "{" else (-1 if c == "}" else 0) for c in js) == 0, "JS 大括号平衡")
     check(not any(k in ds for k in ("占位", "假数据", "TODO")), "无占位/假数据标记")
 
+# ===== 页面清单（pages.json）与实际覆盖一致性 =====
+step("pages.json 清单校验")
+import json as _json
+pj = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pages.json")
+check(os.path.isfile(pj), "pages.json 存在")
+if os.path.isfile(pj):
+    spec = _json.load(open(pj, encoding="utf-8"))
+    bsh = open("scripts/build.sh", encoding="utf-8").read()
+    miss_src, miss_cp = [], []
+    for group in ("pages", "theme"):
+        for item in spec.get(group, []):
+            if not os.path.isfile(item["src"]):
+                miss_src.append(item["src"])
+            base = os.path.basename(item["src"])
+            if item.get("mode") == "inject":
+                if "--design" not in bsh or "style_bridge.py" not in bsh:
+                    miss_cp.append(base + "（inject 但 build.sh 无 style_bridge --design）")
+            elif base not in bsh:
+                miss_cp.append(base)
+    check(not miss_src, "清单里的源文件都存在: " + str(miss_src))
+    check(not miss_cp, "每个清单项在 build.sh 有对应覆盖: " + str(miss_cp))
+    # 反向：build.sh 里 cp 的 patches 源是否都在清单里（防漏登记）
+    import re as _re
+    cps = set(_re.findall(r'patches/[A-Za-z0-9_/\-]+\.(?:htm|lua|css|js)', bsh))
+    listed = set(i["src"].replace("\\", "/") for g in ("pages", "theme") for i in spec.get(g, []))
+    unlisted = sorted(x.replace("\\", "/") for x in cps if x.replace("\\", "/") not in listed)
+    check(not unlisted, "build.sh 覆盖未登记进清单: " + str(unlisted))
+
 # ===== REQUIRED_SYMS 对齐 =====
 step("REQUIRED_SYMS 与树内包对齐")
 for sym in ["system", "firewall", "feature", "dashboard", "user", "appfilter",
