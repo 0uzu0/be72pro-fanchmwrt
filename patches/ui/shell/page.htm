@@ -1,6 +1,6 @@
 <%#
- 简易模式：薄壳（只做鉴权与凭证注入，UI 完全由 Vue 接管）
- 未登录访问会被 LuCI dispatch 自动跳转登录页，因此这里必有 session
+ 简易模式：薄壳（鉴权 + ubus 凭证注入，UI 由 Vue 全屏接管）
+ 注意：Lua 模板里 ctx 不是全局变量，取 session 必须走 luci.dispatcher.context
 -%>
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -11,7 +11,7 @@
 </head>
 <body style="margin:0">
 <script>
-	window.__FWX = { sid: '<%=ctx.authsession or ""%>' };
+	window.__FWX = { sid: '<%=luci.dispatcher.context.authsession or ""%>' };
 </script>
 <div id="fwx-app"></div>
 <link rel="stylesheet" href="/luci-static/fwx-ui/assets/app.css">

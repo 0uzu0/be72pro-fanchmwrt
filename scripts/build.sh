@@ -156,6 +156,11 @@ if [ -d "$ROOT/patches/ui/dist" ]; then
 	cp -f "$ROOT/patches/ui/shell/page.htm" "$UI_PKG/luasrc/view/fwx_ui/shell.htm"
 	mkdir -p "$UI_PKG/luasrc/controller"
 	cp -f "$ROOT/patches/ui/shell/fwx_ui.lua" "$UI_PKG/luasrc/controller/fwx_ui.lua"
+# 旧仪表盘入口 alias 到新控制台（消除二次跳转）
+cp -f "$ROOT/patches/ui/shell/fwx_dashboard.lua" 	"$RJ/package/luci-app-fwx-dashboard/luasrc/controller/fwx_dashboard.lua"
+# 旧仪表盘入口 alias 到新控制台（消除二次跳转）
+cp -f "$ROOT/patches/ui/shell/fwx_dashboard.lua" \
+	"$RJ/package/luci-app-fwx-dashboard/luasrc/controller/fwx_dashboard.lua"
 	echo "  Vue 前端已并入（$(du -sk "$UI_PKG/htdocs/luci-static/fwx-ui" | cut -f1)KB）"
 else
 	echo "  [x] 缺少 patches/ui/dist（先 cd patches/ui && npm i && npm run build）"
