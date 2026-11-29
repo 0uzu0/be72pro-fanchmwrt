@@ -219,6 +219,41 @@ echo "  黑名单 / MAC 过滤 / 应用过滤已替换"
 cp -f "$ROOT/patches/system/system.htm" \
 	"$RJ/package/luci-app-fwx-system/luasrc/view/fwx_system/system.htm"
 echo "  系统设置页已替换（真实系统信息 + 主题模式）"
+# fwx.config 默认补命名 accel 段（无则创建；匿名段会导致 uci set fwx.accel.* 失败）
+python3 - "$RJ/package/fcm/fwxd/files/fwx.config" <<'PYCFG'
+import sys
+p = sys.argv[1]
+try:
+    s = open(p, encoding="utf-8").read()
+except Exception:
+    sys.exit(0)
+if "config accel 'accel'" not in s:
+    s = s.rstrip() + "\n\nconfig accel 'accel'\n\toption game '0'\n\toption video '0'\n\toption download '0'\n\toption office '0'\n"
+    open(p, "w", encoding="utf-8").write(s)
+    print("  [+] fwx.config 补默认 accel 段")
+PYCFG
+
+# fwx.config 默认补命名 accel 段（无则创建；匿名段会导致 uci set fwx.accel.* 失败）
+python3 - "$RJ/package/fcm/fwxd/files/fwx.config" <<'PYCFG'
+import sys
+p = sys.argv[1]
+try:
+    s = open(p, encoding="utf-8").read()
+except Exception:
+    sys.exit(0)
+if "config accel 'accel'" not in s:
+    s = s.rstrip() + "
+
+config accel 'accel'
+	option game '0'
+	option video '0'
+	option download '0'
+	option office '0'
+"
+    open(p, "w", encoding="utf-8").write(s)
+    print("  [+] fwx.config 补默认 accel 段")
+PYCFG
+
 # 告警脚本（ntfy 轮询推送；luci.mk 会把 root/ 下的文件装进包）
 mkdir -p "$RJ/package/luci-app-fwx-system/root/usr/bin"
 cp -f "$ROOT/patches/alert/fwx-alert.sh" \

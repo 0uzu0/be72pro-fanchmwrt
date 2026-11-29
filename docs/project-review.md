@@ -208,3 +208,17 @@ bash -n build.sh + seq_check.py 21 项       # 结构与时序
 | diff 补丁迁移 | A1 的 miss() + fatal 已拿到同等收益 | ✅ 视为解决（fwxd 源码 CRLF，diff 更脆） |
 
 结论：6 项留待 → **3 项已解决**（告警/配置恢复/diff）、**3 项明确需后端 C 实现**（时段管控/服务端逐小时流量/应用维度时长），均已在页面与文档中如实标注，不造假数据。
+
+### 加速位图实测结论（2026-11-29 17:10）
+
+设备实测 v2.3.9 build 83：
+- `rule_manager` 进程在跑（pid 23541），`grep accel_opt /usr/bin/rule_manager` = **5 处**（兼容代码已进包）
+- 建立命名段 `config accel 'accel'` 并 `game=1` 后：
+  **`/proc/sys/fwx/accel_ids` = 61 个真实 app_id**（2001,2005,...,2111）✓
+  → 四类加速的「uci → rule_manager → 内核位图」全链路首次打通
+- 遗留：设备上手动测试产生的匿名段（@accel[0]）与命名段并存，已 delete 匿名段
+- 修复：build.sh 在 fwxd 的 fwx.config 里默认补命名 accel 段（无则创建），
+  新装设备不再依赖页面首次保存
+
+加速剩余观感项（不阻塞）：位图清空需要等 rule_manager 下一个周期（10s），
+页面开关后立即查看可能看到旧值——可在加速页加「10 秒后自动刷新」提示。
