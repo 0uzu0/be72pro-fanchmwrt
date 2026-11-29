@@ -156,8 +156,8 @@ check(not order_bad, "跨文件函数声明早于调用: " + str(order_bad))
 # ===== 仪表盘 1:1 覆盖（真实数据源 + 无占位假数据）=====
 step("Vue 前端产物与壳")
 check(os.path.isfile("patches/ui/dist/assets/app.js"), "Vue 产物 app.js 存在")
-check(os.path.isfile("patches/ui/shell.htm"), "壳页面存在")
-check(os.path.isfile("patches/ui/fwx_ui.lua"), "controller 存在")
+check(os.path.isfile("patches/ui/shell/page.htm"), "壳页面存在")
+check(os.path.isfile("patches/ui/shell/fwx_ui.lua"), "controller 存在")
 check("menu-fanchmwrt.js" in open("scripts/build.sh", encoding="utf-8").read(),
       "build.sh 覆盖主题菜单 JS")
 

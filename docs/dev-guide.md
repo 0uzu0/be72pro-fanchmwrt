@@ -16,17 +16,18 @@ patches/
   fwxd/feature.cfg       特征库默认条目
   accel/fwx_accel.lua    加速 controller（entry 注册 + 告警端点）
   alert/fwx-alert.sh     告警推送脚本（cron 每 5 分钟，ntfy）
-  theme/menu-fanchmwrt.js 主题菜单：简易/高级分段胶囊 + 简易模式单入口白名单
-  theme/sysauth.ut       登录页（Vue 壳）
   fullconenat-nft/       nft FullCone 内核模块
-  ui/                    ★ Vue 前端工程
+  ui/                    ★ 前端的一切（应用 + 壳 + 入口）
     src/api.js           所有 API（ubus JSON-RPC 直连，不经 controller）
     src/views/*.vue      10 个页面
     src/styles.css       令牌 + 组件样式
     src/Login.vue        登录页
     dist/                构建产物（入库，build.sh 直接取用）
-    shell.htm            简易模式页面壳
-    fwx_ui.lua           controller（一个 entry）
+    shell/               ★ 所有「壳」与入口
+      page.htm           简易模式页面容器（div + 2 个 script）
+      login.ut           登录页容器（ucode 模板，装到主题包路径）
+      fwx_ui.lua         controller（一个 entry）
+      menu-fanchmwrt.js  vendor 主题菜单的修补（分段胶囊 + 单入口白名单）
 docs/
   ui-redesign.html       最初的设计稿（参考）
   project-review.md      项目评估与整改记录

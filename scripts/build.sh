@@ -153,9 +153,9 @@ if [ -d "$ROOT/patches/ui/dist" ]; then
 	mkdir -p "$UI_PKG/htdocs/luci-static/fwx-ui"
 	cp -rf "$ROOT/patches/ui/dist/." "$UI_PKG/htdocs/luci-static/fwx-ui/"
 	mkdir -p "$UI_PKG/luasrc/view/fwx_ui"
-	cp -f "$ROOT/patches/ui/shell.htm" "$UI_PKG/luasrc/view/fwx_ui/shell.htm"
+	cp -f "$ROOT/patches/ui/shell/page.htm" "$UI_PKG/luasrc/view/fwx_ui/shell.htm"
 	mkdir -p "$UI_PKG/luasrc/controller"
-	cp -f "$ROOT/patches/ui/fwx_ui.lua" "$UI_PKG/luasrc/controller/fwx_ui.lua"
+	cp -f "$ROOT/patches/ui/shell/fwx_ui.lua" "$UI_PKG/luasrc/controller/fwx_ui.lua"
 	echo "  Vue 前端已并入（$(du -sk "$UI_PKG/htdocs/luci-static/fwx-ui" | cut -f1)KB）"
 else
 	echo "  [x] 缺少 patches/ui/dist（先 cd patches/ui && npm i && npm run build）"
@@ -163,7 +163,7 @@ else
 fi
 
 # 2a-3b2. 主题菜单 JS（模式切换分段胶囊 + 简易模式单入口白名单；样式已内嵌）
-cp -f "$ROOT/patches/theme/menu-fanchmwrt.js" \
+cp -f "$ROOT/patches/ui/shell/menu-fanchmwrt.js" \
 	"$RJ/package/fcm/luci-theme-fanchmwrt/htdocs/luci-static/resources/menu-fanchmwrt.js"
 echo "  主题菜单已替换（简易/高级分段切换 + 单入口）"
 
