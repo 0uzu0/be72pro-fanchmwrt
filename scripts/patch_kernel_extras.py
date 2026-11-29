@@ -405,6 +405,19 @@ RM_INSERT = ('        log(string.format("Record enable set to %d successfully", 
              '        end\n'
              '        return true')
 
+# 上面把钩子写进了 apply_record_enable()，但那个函数原本只在 initialize_rules()
+# 里被调用一次 —— uci 改完 fwx.record.enable 后钩子不会跟随，必须重启 rule_manager
+# 才生效，肉眼看就是「联动失效」。所以再把检查挂进主循环（每轮 10s，值没变不写）。
+RM_LOOP_MARK = "record enable sync"
+RM_LOOP_ANCHOR = '        interruptible_sleep(CHECK_INTERVAL)'
+RM_LOOP_INSERT = ('        -- be72pro: 审计开关 -> HNAT 钩子，每轮复查一次。\n'
+                  '        -- 只挂在 initialize_rules() 里的话，页面改开关不会同步（要重启服务）。\n'
+                  '        local r_ok, r_err = pcall(check_and_apply_record_enable)\n'
+                  '        if not r_ok then\n'
+                  '            log("ERROR record enable sync: " .. tostring(r_err))\n'
+                  '        end\n'
+                  '        interruptible_sleep(CHECK_INTERVAL)')
+
 
 def apply_rm_hnat(root):
     path = os.path.join(root, RM_REL)
@@ -419,10 +432,24 @@ def apply_rm_hnat(root):
         print("  [!] rule_manager 锚点未命中，未联动 hook_toggle（统计会被 offload 吞掉）")
         return 2
     src = src.replace(RM_ANCHOR, RM_INSERT, 1)
+
+    # 主循环复查（否则 uci 改动不会触发钩子切换）
+    if RM_LOOP_MARK in src:
+        print("  [skip] rule_manager 主循环已含审计联动")
+    elif src.count(RM_LOOP_ANCHOR) != 1:
+        print("  [!] 主循环锚点命中 %d 处（应为 1），未挂入循环 —— 联动只在启动时生效"
+              % src.count(RM_LOOP_ANCHOR))
+        write(path, src)
+        return 2
+    else:
+        src = src.replace(RM_LOOP_ANCHOR, RM_LOOP_INSERT, 1)
+        print("  [+] rule_manager：主循环每轮复查审计开关（uci 改动即时联动钩子）")
+
     write(path, src)
     chk = read(path)
-    print("  [+] rule_manager：审计开关已联动 HNAT hook_toggle" if RM_MARK in chk else "  [!] 写入校验失败")
-    return 0 if RM_MARK in chk else 2
+    ok = (RM_MARK in chk) and (RM_LOOP_MARK in chk)
+    print("  [+] rule_manager：审计开关已联动 HNAT hook_toggle" if ok else "  [!] 写入校验失败")
+    return 0 if ok else 2
 
 
 def apply_init(root):
