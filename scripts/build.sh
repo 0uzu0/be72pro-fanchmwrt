@@ -162,6 +162,11 @@ else
 	exit 1
 fi
 
+# 2a-3b2. 主题菜单 JS（模式切换分段胶囊 + 简易模式单入口白名单；样式已内嵌）
+cp -f "$ROOT/patches/theme/menu-fanchmwrt.js" \
+	"$RJ/package/fcm/luci-theme-fanchmwrt/htdocs/luci-static/resources/menu-fanchmwrt.js"
+echo "  主题菜单已替换（简易/高级分段切换 + 单入口）"
+
 # 2a-3c. 主题菜单白名单只留「智能控制台」（简易模式单入口；高级模式原生菜单不变）
 python3 - "$RJ/package/fcm/luci-theme-fanchmwrt/htdocs/luci-static/resources/menu-fanchmwrt.js" <<'PYMENU'
 import re, sys

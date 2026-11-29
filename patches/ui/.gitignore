@@ -1,1 +1,4 @@
 node_modules/
+dist-preview/
+dist-login/
+# dist/ 入库：build.sh 直接取用（CI 不跑 npm，减少构建变量）
