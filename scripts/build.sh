@@ -219,6 +219,10 @@ echo "  黑名单 / MAC 过滤 / 应用过滤已替换"
 cp -f "$ROOT/patches/system/system.htm" \
 	"$RJ/package/luci-app-fwx-system/luasrc/view/fwx_system/system.htm"
 echo "  系统设置页已替换（真实系统信息 + 主题模式）"
+# 告警脚本（ntfy 轮询推送；luci.mk 会把 root/ 下的文件装进包）
+mkdir -p "$RJ/package/luci-app-fwx-system/root/usr/bin"
+cp -f "$ROOT/patches/alert/fwx-alert.sh" \
+	"$RJ/package/luci-app-fwx-system/root/usr/bin/fwx-alert"
 
 
 # 2a-1. kmod-oaf 必须排除 —— 它会和 fwx.ko 死磕

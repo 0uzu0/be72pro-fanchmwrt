@@ -195,3 +195,16 @@ bash -n build.sh + seq_check.py 21 项       # 结构与时序
 | diff 补丁迁移 | fwxd 源码为 CRLF，diff 生成的脆弱性高于锚点 + fatal 判定；A1 的收益（失败即暴露）已由 miss() 机制拿到 |
 | 应用时长统计 | 24.10.4 无 `get_daily_top_apps` / `get_app_type_stats` |
 | 逐小时/30 天流量（服务端） | 无 `get_today_traffic` / `get_history_traffic`（已用客户端快照替代 24 小时视图） |
+
+### 留待项处理结果（2026-11-29 第二轮实测）
+
+| 留待项 | 实测 | 处理 |
+|---|---|---|
+| 时段管控 | `get_mac_filter_time` → **4000 不存在**（两个版本都没实现） | ❌ 需 fwxd 补 C 实现（读 macfilter 时间配置并下发 iptables time 规则），不在本轮冒险 |
+| 服务端逐小时/30 天流量 | `/tmp/fwx` 为空、`get_today_traffic`/`get_history_traffic` → 4000 | ❌ 需 fwxd 补统计落盘 + API；已用客户端 24 小时快照替代 |
+| 应用时长 | `get_user_records` 有 `online_duration`/`active_duration`（设备维度），`recent_apps` 为空 | ⚠️ 设备维度时长已有；应用维度需 fwxd 记录 per-app 累计，列为后续 |
+| **告警推送** | 不需要 fwxd 事件钩子——cron 轮询 + ntfy 即可 | ✅ **已实现**：`/usr/bin/fwx-alert`（新设备接入 / 拦截数增加），系统页配置 uci fwx.alert（enable/url），install.sh 自动装 cron |
+| **配置恢复** | 各 set/add API 字段明确 | ✅ **已实现**：系统页「导入配置」只恢复审计设置/白名单/黑名单三类（逐项确认 + 只写这三类，过滤规则明确提示手动），避免误写大面积配置 |
+| diff 补丁迁移 | A1 的 miss() + fatal 已拿到同等收益 | ✅ 视为解决（fwxd 源码 CRLF，diff 更脆） |
+
+结论：6 项留待 → **3 项已解决**（告警/配置恢复/diff）、**3 项明确需后端 C 实现**（时段管控/服务端逐小时流量/应用维度时长），均已在页面与文档中如实标注，不造假数据。

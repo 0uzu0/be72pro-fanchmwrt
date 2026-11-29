@@ -93,3 +93,30 @@ function api_set()
 	-- rule_manager 每 10 秒把开启类别的 app_id 同步到 /proc/sys/fwx/accel_ids
 	luci.http.write(json.stringify({ code = 2000, data = accel_state() }))
 end
+
+-- ===== 告警推送配置（uci fwx.alert；设备侧 /usr/bin/fwx-alert 读取） =====
+function get_alert_cfg()
+	local uci = require "luci.model.uci".cursor()
+	luci.http.prepare_content("application/json")
+	luci.http.write_json({
+		code = 2000,
+		data = {
+			enable = tonumber(uci:get("fwx", "alert", "enable") or 0),
+			url = uci:get("fwx", "alert", "url") or ""
+		}
+	})
+end
+
+function set_alert_cfg()
+	local uci = require "luci.model.uci".cursor()
+	local enable = luci.http.formvalue("enable")
+	local url = luci.http.formvalue("url") or ""
+	uci:set("fwx", "alert", "enable", tostring(enable) == "1" and "1" or "0")
+	uci:set("fwx", "alert", "url", url)
+	uci:commit("fwx")
+	luci.http.prepare_content("application/json")
+	luci.http.write_json({ code = 2000 })
+end
+
+entry({"admin", "fwx", "get_alert_cfg"}, call("get_alert_cfg"), nil).leaf = true
+entry({"admin", "fwx", "set_alert_cfg"}, call("set_alert_cfg"), nil).leaf = true

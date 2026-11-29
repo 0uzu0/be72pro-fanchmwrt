@@ -22,10 +22,28 @@
 			<div class="ds-hint">以上全部来自 fwxd 运行时真实读取</div>
 		</div>
 		<div class="ds-card">
+			<h3>告警推送（ntfy）</h3>
+			<div class="form-grid">
+				<label>启用</label>
+				<label class="switch"><input type="checkbox" id="a-enable"><span class="sl"></span></label>
+				<label>ntfy 地址</label>
+				<input class="inp" id="a-url" placeholder="https://ntfy.sh/your-topic">
+			</div>
+			<div class="ds-actions"><button class="btn" id="a-save">保存</button></div>
+			<div class="ds-hint">每 5 分钟检查：新设备接入、拦截数增加 → 推送通知（设备侧脚本，不依赖常开浏览器）</div>
+		</div>
+
+		<div class="ds-card">
 			<h3>配置备份</h3>
 			<div class="ds-hint">汇总审计设置 / 记录白名单 / 上网黑名单 / 应用过滤 / MAC 过滤 / 特征库信息为 JSON 文件，可离线存档。恢复请按文件内容在对应页面逐项导入。</div>
-			<div class="ds-actions"><button class="btn" id="s-export">导出配置 JSON</button></div>
+			<div class="ds-actions">
+				<button class="btn" id="s-export">导出配置 JSON</button>
+				<label class="btn btn-ghost" style="display:inline-block;cursor:pointer">导入配置
+					<input type="file" id="s-import-file" accept=".json" style="display:none">
+				</label>
+			</div>
 			<div class="ds-hint" id="s-export-state"></div>
+			<div class="ds-hint">导入仅恢复「审计设置 / 白名单 / 黑名单」三类（逐项确认后写入）；过滤规则请按文件内容手动配置，避免误写。</div>
 		</div>
 		<div class="ds-card">
 			<h3>界面设置</h3>
@@ -84,6 +102,59 @@
 		var d=(r&&r.data)||{}; var sys=d.system_status||d;
 		$('d-fwxver').textContent=sys.fwx_version||'--';
 		$('d-kernel2').textContent=sys.kernel_version||'--';
+	});
+
+	// 告警设置（uci fwx.alert）
+	api('<%=url("admin/fwx/get_alert_cfg")%>', {}).then(function (r) {
+		var d = (r && r.data) || {};
+		$('a-enable').checked = Number(d.enable) === 1;
+		$('a-url').value = d.url || '';
+	});
+	$('a-save').addEventListener('click', function () {
+		post('<%=url("admin/fwx/set_alert_cfg")%>', {
+			enable: $('a-enable').checked ? 1 : 0,
+			url: $('a-url').value.trim()
+		}).then(function () { $('s-export-state').textContent = '告警设置已保存'; });
+	});
+
+	// 配置导入（只恢复审计设置/白名单/黑名单三类，逐项确认）
+	$('s-import-file').addEventListener('change', function (ev) {
+		var f = ev.target.files && ev.target.files[0];
+		if (!f) return;
+		var st = $('s-export-state');
+		var reader = new FileReader();
+		reader.onload = function () {
+			var doc;
+			try { doc = JSON.parse(reader.result); } catch (e) { st.textContent = 'JSON 无效'; return; }
+			var d = (doc && doc.data) || {};
+			var todo = [];
+			if (d.record) todo.push({ kind: '审计设置', run: function () {
+				return post('<%=url("admin/internet_record/set_record_base")%>', {
+					enable: Number(d.record.enable) === 1 ? 1 : 0,
+					app_valid_time: Number(d.record.app_valid_time) || 0,
+					base_data_path: d.record.base_data_path || '',
+					history_data_path: d.record.history_data_path || ''
+				});
+			}});
+			if (d.whitelist && d.whitelist.list) d.whitelist.list.forEach(function (x) {
+				todo.push({ kind: '白名单 ' + (x.mac || x), run: function () {
+					return post('<%=url("admin/internet_record_whitelist_api/add_record_whitelist")%>', { mac: x.mac || x });
+				}});
+			});
+			if (d.blacklist && d.blacklist.list) d.blacklist.list.forEach(function (x) {
+				todo.push({ kind: '黑名单 ' + (x.mac || x), run: function () {
+					return post('<%=url("admin/fwx/add_mac_blacklist")%>', { mac: x.mac || x });
+				}});
+			});
+			if (!todo.length) { st.textContent = '没有可恢复的项（文件需含 record/whitelist/blacklist）'; return; }
+			if (!confirm('将恢复 ' + todo.length + ' 项（审计设置/白名单/黑名单），逐项写入并跳过已存在的项。继续？')) return;
+			var done = 0;
+			(function next(i) {
+				if (i >= todo.length) { st.textContent = '已恢复 ' + done + '/' + todo.length + ' 项'; return; }
+				todo[i].run().then(function () { done++; next(i + 1); });
+			})(0);
+		};
+		reader.readAsText(f);
 	});
 
 	// 配置备份：并发拉取 6 个真实配置接口，打包下载

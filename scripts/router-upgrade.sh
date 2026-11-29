@@ -234,6 +234,16 @@ log "已记录组件版本：v${m_version:-?} (build ${m_build:-?}) → /etc/fwx
 
 echo "[upgrade] 完成（v${m_version:-?} / build ${m_build:-?}）。界面刷新一下（CSS/JS 有浏览器缓存，必要时 Ctrl+F5）。"
 
+# ---------- 6c. 告警 cron（每 5 分钟；存在才装，避免影响无关设备） ----------
+if [ -f /usr/bin/fwx-alert ]; then
+	chmod +x /usr/bin/fwx-alert 2>/dev/null || true
+	mkdir -p /etc/crontabs
+	grep -q "fwx-alert" /etc/crontabs/root 2>/dev/null || \
+		echo "*/5 * * * * /usr/bin/fwx-alert >/dev/null 2>&1" >> /etc/crontabs/root
+	/etc/init.d/cron restart 2>/dev/null || true
+	log "告警 cron 已就绪（后台上报，/etc/crontabs/root）"
+fi
+
 # ---------- 7. 自检快照（供用户/自动化读取；任何一项失败都不影响已完成的升级） ----------
 {
 	printf '{\n'
