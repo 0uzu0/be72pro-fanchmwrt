@@ -1077,3 +1077,39 @@ button.cbi-button {
 	.bar-row { grid-template-columns: 72px minmax(0, 1fr) auto; }
 	.ds-actions { flex-wrap: wrap; }
 }
+
+/* ============================================================
+ * be72 v2.4.6 消灭 LuCI 容器嵌套
+ * 主题 header 结构：<div class="main-layout"><div id="maincontent" class="container">
+ * 我们的页面（.fwx-*）自带栅格与间距，容器再给 padding/border 就成了
+ * 「卡片外面又一层框」。用 :has() 精确只作用于含我们页面的容器，
+ * 不影响 terminal/terminal-record 等 vendor 页面的正常留白。
+ * ============================================================ */
+#maincontent.container:has(> .fwx-dash),
+#maincontent.container:has(> .fwx-users),
+#maincontent.container:has(> .fwx-traffic),
+#maincontent.container:has(> .fwx-audit),
+#maincontent.container:has(> .fwx-fw),
+#maincontent.container:has(> .fwx-sys),
+#maincontent.container:has(> .fwx-feat),
+#maincontent.container:has(> .fwx-af),
+#maincontent.container:has(> .fwx-wl),
+#maincontent.container:has(> .fwx-bl),
+#maincontent.container:has(> .fwx-mf) {
+	padding: 0 !important;
+	max-width: none !important;
+	background: transparent !important;
+	border: 0 !important;
+	box-shadow: none !important;
+}
+
+/* 部分 LuCI 版本还会套一层 .cbi-map：同样归零（仅限含我们页面的情况） */
+#maincontent.container:has(.fwx-dash) > .cbi-map,
+#maincontent.container:has(.fwx-users) > .cbi-map,
+#maincontent.container:has(.fwx-traffic) > .cbi-map,
+#maincontent.container:has(.fwx-sys) > .cbi-map {
+	padding: 0 !important;
+	background: transparent !important;
+	border: 0 !important;
+	box-shadow: none !important;
+}
