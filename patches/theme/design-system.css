@@ -909,3 +909,171 @@ button.cbi-button {
 	border-left: 0 !important;
 	border-right: 0 !important;
 }
+
+
+/* ============================================================
+ * be72 v2.4.1 设计图组件层（单一权威来源）
+ * 背景：11 个页面各自内嵌 30-50 行同构 CSS。本层统一组件定义，
+ * 新页面只写结构、不再内嵌样式；旧页面内嵌保留作后备（同值不冲突）。
+ * 命名统一 ds- 前缀，避免与主题/LuCI 原生类冲突。
+ * ============================================================ */
+
+/* ---- 栅格 ---- */
+.ds-grid { display: grid; gap: 13px; }
+.ds-grid.ds-g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ds-grid.ds-g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ds-col2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+
+/* ---- 卡片 ---- */
+.ds-card {
+	background: var(--ds-panel);
+	border: 1px solid var(--ds-line);
+	border-radius: var(--ds-r-lg, 16px);
+	padding: 17px 19px;
+	min-width: 0;
+}
+.ds-card > h3 {
+	font-size: 12.5px;
+	font-weight: 500;
+	color: var(--ds-text2);
+	margin: 0 0 13px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.ds-card > h3 .more {
+	margin-left: auto;
+	font-size: 11.5px;
+	color: var(--ds-accent, #0a7cff);
+	text-decoration: none;
+	font-weight: 400;
+}
+
+/* ---- KPI ---- */
+.kpi-label { font-size: 11.5px; color: var(--ds-text2); margin-bottom: 9px; }
+.kpi { font-size: 22px; font-weight: 500; color: var(--ds-text); line-height: 1.15; }
+.kpi small { font-size: 11.5px; color: var(--ds-text2); margin-left: 3px; font-weight: 400; }
+.kpi-sm { font-size: 16px; }
+.sub-text { font-size: 11px; color: var(--ds-text3); margin-top: 6px; }
+
+/* ---- 表单 ---- */
+.form-grid { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 11px 16px; align-items: center; font-size: 13px; }
+.form-grid > label { color: var(--ds-text2); }
+.inp {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 8px 12px;
+	font-size: 12.5px;
+	border: 1px solid var(--ds-line2);
+	border-radius: var(--ds-r-sm, 9px);
+	background: var(--ds-panel);
+	color: var(--ds-text);
+}
+.switch { position: relative; display: inline-block; width: 40px; height: 22px; flex-shrink: 0; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider, .sl {
+	position: absolute; inset: 0; background: #cbd5e1;
+	border-radius: 99px; transition: background .2s;
+}
+.slider::before, .sl::before {
+	content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px;
+	background: #fff; border-radius: 50%; transition: transform .2s;
+}
+.switch input:checked + .slider,
+.switch input:checked + .sl { background: var(--ds-accent, #0a7cff); }
+.switch input:checked + .slider::before,
+.switch input:checked + .sl::before { transform: translateX(18px); }
+
+/* ---- 表格 ---- */
+.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.tbl th {
+	text-align: left; font-weight: 500; color: var(--ds-text2); font-size: 11.5px;
+	padding: 9px 10px; border-bottom: 1px solid var(--ds-line);
+}
+.tbl td { padding: 10px; border-bottom: 1px solid var(--ds-line); color: var(--ds-text); }
+.tbl tr:last-child td { border-bottom: 0; }
+
+/* ---- 按钮 / 胶囊 ---- */
+.btn {
+	padding: 7px 16px; border: 0; border-radius: 8px; cursor: pointer;
+	background: var(--ds-accent, #0a7cff); color: #fff; font-size: 12.5px;
+}
+.btn-danger { background: #d33; }
+.btn-ghost { background: transparent; color: var(--ds-text2); border: 1px solid var(--ds-line2); }
+.chip {
+	padding: 6px 13px; border-radius: 99px; border: 1px solid var(--ds-line);
+	background: transparent; color: var(--ds-text2); font-size: 12px; cursor: pointer;
+}
+.chip.active { background: var(--ds-accent, #0a7cff); border-color: transparent; color: #fff; }
+
+/* ---- 标签 / 进度条 / 键值行 ---- */
+.ds-tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 11px; }
+.ds-tag-green { background: rgba(63, 185, 80, .12); color: #2f9e44; }
+.ds-tag-red { background: rgba(248, 81, 73, .12); color: #d33; }
+.ds-tag-mute { background: var(--ds-panel2); color: var(--ds-text2); }
+
+.bars { display: flex; flex-direction: column; gap: 11px; }
+.bar-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.bar-row .nm { font-size: 12px; color: var(--ds-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track { height: 7px; background: var(--ds-panel2); border-radius: 99px; overflow: hidden; }
+.fill { height: 100%; border-radius: 99px; background: var(--ds-accent, #0a7cff); transition: width .5s ease; }
+.bar-row .val { font-size: 11.5px; color: var(--ds-text2); white-space: nowrap; }
+
+.kv { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; padding: 6px 0; color: var(--ds-text); }
+.kv > span:first-child { color: var(--ds-text2); }
+
+/* ---- 设备/应用列表 ---- */
+.dev-list { display: flex; flex-direction: column; gap: 9px; }
+.dev-row { display: flex; align-items: center; gap: 10px; }
+.dev-ico {
+	width: 28px; height: 28px; border-radius: 9px; background: var(--ds-panel2);
+	display: flex; align-items: center; justify-content: center;
+	font-size: 12px; color: var(--ds-text2); flex-shrink: 0;
+}
+.dev-main { flex: 1; min-width: 0; }
+.dev-main .nm { font-size: 12.5px; color: var(--ds-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dev-main .meta { font-size: 11px; color: var(--ds-text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dev-traffic { font-size: 11.5px; color: var(--ds-text2); white-space: nowrap; text-align: right; }
+.dev-traffic small { display: block; font-size: 10.5px; color: var(--ds-text3); }
+
+/* ---- 端口芯片 ---- */
+.port-line { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.port-chip {
+	font-size: 11px; padding: 2px 8px; border-radius: 99px;
+	border: 1px solid var(--ds-line); color: var(--ds-text3);
+}
+.port-chip.up { color: #2f9e44; border-color: rgba(63, 185, 80, .35); }
+
+/* ---- 提示 / 操作区 ---- */
+.ds-hint { font-size: 11px; color: var(--ds-text3); line-height: 1.7; }
+.ds-actions { display: flex; gap: 9px; margin-top: 13px; }
+
+/* ---- 图表规范（统一视觉：折线用 accent、柱用 accent 70%、无网格） ---- */
+.ds-chart { width: 100%; height: 130px; }
+.ds-chart polyline { stroke: var(--ds-accent, #0a7cff); stroke-width: 2; fill: none; }
+.ds-chart rect { fill: var(--ds-accent, #0a7cff); opacity: .7; }
+.ds-chart text { fill: var(--ds-text3); font-size: 9px; }
+
+/* ============================================================
+ * 移动端断点（设计稿：≤900px 栅格降列；≤640px 紧凑）
+ * 只调尺寸与滚动，不改结构 —— 避免影响桌面端
+ * ============================================================ */
+@media (max-width: 900px) {
+	.ds-grid.ds-g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.ds-grid.ds-g3 { grid-template-columns: 1fr; }
+	.ds-col2 { grid-template-columns: 1fr; }
+	.ds-card { padding: 14px 15px; }
+	.form-grid { grid-template-columns: 1fr; gap: 6px; }
+	.form-grid > label { font-size: 12px; }
+	.ds-card > h3 { font-size: 12px; }
+}
+
+@media (max-width: 640px) {
+	.ds-card { padding: 12px 13px; border-radius: 12px; }
+	.kpi { font-size: 19px; }
+	.kpi-sm { font-size: 14px; }
+	/* 表格横向滚动（内容不换行、整体可滑） */
+	.tbl { display: block; overflow-x: auto; white-space: nowrap; }
+	.bar-row { grid-template-columns: 72px minmax(0, 1fr) auto; }
+	.ds-actions { flex-wrap: wrap; }
+}

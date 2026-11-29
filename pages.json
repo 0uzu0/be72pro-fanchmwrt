@@ -1,5 +1,5 @@
 {
-  "_comment": "页面/控制器覆盖清单（唯一来源）。build.sh 的 cp 由它核对，seq_check 校验 src 存在与 dst 落地一致；apis 供 check_api 参考。",
+  "_comment": "页面/控制器覆盖清单（唯一来源）。build.sh 的 cp 由它核对，seq_check 校验 src 存在与 dst 落地一致；apis 供 check_api 参考。【新页面规范】组件样式统一用 design-system.css 的 ds-* 层（v2.4.1 起），页面模板只写结构、不再内嵌 30-50 行同构 CSS；旧页面的内嵌样式保留作后备，后续随浏览器实测逐步清理。",
   "pages": [
     {
       "src": "patches/dashboard/dashboard.htm",
