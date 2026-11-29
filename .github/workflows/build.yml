@@ -119,15 +119,32 @@ jobs:
           #   fwx.ko            DPI 内核模块（要求内核版本与本次构建一致）
           #   luci-app-fwx-*    17 个页面（含 l10n）
           #   luci-theme       设计系统样式层
-          # 树内包的 ipk 落在 bin/packages/<arch>/base/，内核模块在 bin/targets/.../kmods/；
-          # 这里用 find 兜底，避免 feed 目录名变化导致漏拷。
+          # 树内包的 ipk 落在 bin/packages/<arch>/base/；
+          # 内核模块的 ipk 实际落在 bin/targets/<target>/<subtarget>/packages/（即 $BIN/packages），
+          # 不是 $BIN/kmods —— 漏了 $BIN 会导致 kmod-fwx 从没进过整合包，
+          # 设备上一直留着固件原生的旧 fwx.ko（没有 /proc/sys/fwx/accel_ids，
+          # rule_manager 的加速联动因此写不进去）。三处都扫，避免目录布局变化再次漏拷。
           for pat in 'fwxd_*.ipk' 'libfwx_common_*.ipk' \
                      'kmod-fwx_*.ipk' 'kmod-nft-fullcone_*.ipk' \
                      'luci-app-fwx-*_*.ipk' 'luci-i18n-fwx-*_*.ipk' \
                      'luci-theme-fanchmwrt_*.ipk'; do
-            find "$PKGROOT" "$BIN/kmods" -maxdepth 3 -name "$pat" \
+            find "$PKGROOT" "$BIN" "$BIN/kmods" -maxdepth 3 -name "$pat" \
               -exec cp -v {} out/ipk/ \; 2>/dev/null || true
           done
+
+          # 硬校验：本次带内核模块构建，却没收到 kmod-fwx 的 ipk —— 整合包会静默缺模块，
+          # 设备装完「版本变了但内核能力没变」，这种故障最难查，直接在这里失败。
+          if [ "${WITH_KMOD:-1}" != "0" ]; then
+            if ls out/ipk/kmod-fwx_*.ipk >/dev/null 2>&1; then
+              echo "[v] kmod-fwx 已收入整合包：$(ls out/ipk/kmod-fwx_*.ipk)"
+            else
+              echo "[x] WITH_KMOD=1 但 out/ipk 里没有 kmod-fwx_*.ipk"
+              echo "    已构建的 ipk："; ls -1 out/ipk || true
+              echo "    $BIN/packages 下实际内容："; ls -1 "$BIN/packages" 2>/dev/null | grep -i fwx || true
+              exit 1
+            fi
+          fi
+
           echo "---- out/ipk（只用于打整合包，不单独发布）----"
           ls -lh out/ipk || true
           echo "---- out ----"

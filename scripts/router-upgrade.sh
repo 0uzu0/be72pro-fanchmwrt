@@ -111,6 +111,12 @@ done
 if [ "$NEED_RMMOD" = "1" ] && lsmod 2>/dev/null | grep -q '^fwx '; then
 	log "卸载 fwx.ko（新模块必须重新 insmod 才生效）"
 	rmmod fwx 2>/dev/null || log "  rmmod 失败（可能仍被占用），继续尝试"
+	if lsmod 2>/dev/null | grep -q '^fwx '; then
+		# 模块还在内存里：opkg 换掉的是磁盘上的文件，运行中的内核仍跑旧代码。
+		# 旧 fwx.ko 没有 /proc/sys/fwx/accel_ids，rule_manager 的加速联动会静默失效。
+		log "  [!] fwx 仍在内存中 —— 新内核模块要重启后才生效"
+		MOD_STILL_LOADED=1
+	fi
 fi
 
 # ---------- 5. 安装 ----------
@@ -201,6 +207,15 @@ else
 	echo "    [x] fwxd 无应答 —— 看 logread | grep fwxd"
 fi
 echo "    特征库条目：$(grep -c '^[0-9]' /etc/fwxd/feature.cfg 2>/dev/null || echo '?')"
+# 内核位图：只有本次真的换上了新 fwx.ko 才会出现。缺失时 rule_manager 的
+# 四类加速联动（uci fwx.accel.* -> /proc/sys/fwx/accel_ids）会一直失败。
+if [ -e /proc/sys/fwx/accel_ids ]; then
+	echo "    [v] 内核加速位图可用：/proc/sys/fwx/accel_ids"
+elif [ "${MOD_STILL_LOADED:-0}" = "1" ]; then
+	echo "    [!] /proc/sys/fwx/accel_ids 暂不可用 —— 旧模块仍在内存，重启路由器后生效"
+elif [ "$NEED_RMMOD" = "1" ]; then
+	echo "    [!] 已装 kmod-fwx 但没有 /proc/sys/fwx/accel_ids —— 看 logread | grep fwx（模块可能加载失败）"
+fi
 echo "    黑名单规则日志：$(grep -c 'blacklist rule' /tmp/log/rule_manager.log 2>/dev/null || echo '?') 条"
 
 echo
