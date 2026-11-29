@@ -1,12 +1,20 @@
 <%#
- 简易模式唯一入口：Vue 应用壳
- 只做三件事：加载产物、提供挂载点、（可选）首屏提示
- 数据全部由前端经 /ubus 直连获取（不经过任何本仓库 controller）
+ 简易模式：薄壳（只做鉴权与凭证注入，UI 完全由 Vue 接管）
+ 未登录访问会被 LuCI dispatch 自动跳转登录页，因此这里必有 session
 -%>
-<%+header%>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>智能路由控制台</title>
+</head>
+<body style="margin:0">
+<script>
+	window.__FWX = { sid: '<%=ctx.authsession or ""%>' };
+</script>
+<div id="fwx-app"></div>
 <link rel="stylesheet" href="/luci-static/fwx-ui/assets/app.css">
-<div id="fwx-app">
-	<div style="padding:24px;color:#818b98;font-size:13px">控制台加载中…（若长时间无内容，请强制刷新 Ctrl+F5）</div>
-</div>
 <script type="module" src="/luci-static/fwx-ui/assets/app.js"></script>
-<%+footer%>
+</body>
+</html>

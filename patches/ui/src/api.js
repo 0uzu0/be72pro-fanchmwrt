@@ -1,6 +1,7 @@
 // ubus JSON-RPC 直连：完全绕开 LuCI controller / CBI / XHR
 // session 来自 LuCI 的 luci.js（window.L.env.sessionid）
-const SID = () => (window.L && window.L.env && window.L.env.sessionid) || ''
+const SID = () => (window.__FWX && window.__FWX.sid) ||
+	(window.L && window.L.env && window.L.env.sessionid) || ''
 
 export async function call(object, method, params) {
 	const r = await fetch('/ubus', {

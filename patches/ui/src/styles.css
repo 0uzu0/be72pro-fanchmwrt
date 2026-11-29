@@ -97,3 +97,14 @@ html[data-theme="dark"] body { background: var(--bg); }
 html[data-theme="dark"] #maincontent,
 html[data-theme="dark"] #maincontent.container { background: transparent !important; }
 #fwx-app { min-height: 40vh; }
+
+/* 薄壳模式：Vue 全屏接管（自带顶栏） */
+html, body { margin: 0; padding: 0; background: var(--bg); }
+.ui-topbar {
+	display: flex; align-items: center; gap: 12px;
+	padding: 12px 18px; border-bottom: 1px solid var(--line);
+	position: sticky; top: 0; z-index: 50; background: var(--panel);
+}
+.ui-brand { font-size: 14px; font-weight: 600; color: var(--text); }
+.ui-advanced { margin-left: auto; font-size: 12px; color: var(--text2); text-decoration: none; }
+.ui-advanced:hover { color: var(--accent); }
