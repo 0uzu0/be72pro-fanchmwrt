@@ -1,10 +1,16 @@
 :root {
+	--bg: #f6f8fa; --bg2: #eef2f7; --panel: #fff; --line: rgba(31,35,40,.10);
+	--text: #1f2328; --text2: #59636e; --text3: #818b98; --accent: #0a7cff; --bad: #d33;
+}
+html[data-theme="dark"] {
 	--bg: #0d1117; --bg2: #111823; --panel: #151d2b; --line: rgba(255,255,255,.08);
 	--text: #e6edf3; --text2: #9da7b3; --text3: #6b7684; --accent: #2ea8ff; --bad: #f85149;
 }
-@media (prefers-color-scheme: light) {
-	:root { --bg: #f2f5f9; --bg2: #e9eef5; --panel: #fff; --line: rgba(31,35,40,.10);
-		--text: #1f2328; --text2: #59636e; --text3: #818b98; --accent: #0a7cff; }
+@media (prefers-color-scheme: dark) {
+	html:not([data-theme="light"]) {
+		--bg: #0d1117; --bg2: #111823; --panel: #151d2b; --line: rgba(255,255,255,.08);
+		--text: #e6edf3; --text2: #9da7b3; --text3: #6b7684; --accent: #2ea8ff; --bad: #f85149;
+	}
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -52,3 +58,10 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(46,168,255
 	background: rgba(248,81,73,.10); border: 1px solid rgba(248,81,73,.28); border-radius: 10px;
 }
 .foot { margin-top: 16px; font-size: 10.5px; color: var(--text3); text-align: center; }
+
+.theme-toggle {
+	position: fixed; top: 16px; right: 16px; border: 1px solid var(--line);
+	background: var(--panel); color: var(--text2); border-radius: 99px;
+	padding: 6px 13px; font-size: 12px; cursor: pointer;
+}
+.theme-toggle:hover { color: var(--text); }

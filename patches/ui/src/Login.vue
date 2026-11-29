@@ -8,17 +8,33 @@ const show = ref(false)
 const busy = ref(false)
 const bad = ref(!!cfg.fuser)
 const form = ref(null)
+const dark = ref(false)
+
+function applyTheme(d) {
+	dark.value = d
+	document.documentElement.dataset.theme = d ? 'dark' : 'light'
+	try { localStorage.setItem('fwx-theme', d ? 'dark' : 'light') } catch (e) {}
+}
 
 function submit() {
 	if (busy.value) return
 	busy.value = true
 	form.value.submit()   // 原生提交到 /cgi-bin/luci（不走 fetch，保持 LuCI 的登录流程）
 }
-onMounted(() => { if (!user.value) document.getElementById('luci_username')?.focus() })
+onMounted(() => {
+	let saved = ''
+	try { saved = localStorage.getItem('fwx-theme') || '' } catch (e) {}
+	if (saved) applyTheme(saved === 'dark')
+	else applyTheme(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+	if (!user.value) document.getElementById('luci_username')?.focus()
+})
 </script>
 
 <template>
 	<div class="login-wrap">
+		<button class="theme-toggle" type="button" @click="applyTheme(!dark)">
+			{{ dark ? '☀ 白天' : '☾ 夜晚' }}
+		</button>
 		<form ref="form" method="post" class="login-card" @submit.prevent="submit">
 			<div class="logo">BE</div>
 			<h1>智能路由控制台</h1>

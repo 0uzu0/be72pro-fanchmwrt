@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import Dashboard from './views/Dashboard.vue'
 import Users from './views/Users.vue'
 import Traffic from './views/Traffic.vue'
@@ -25,12 +25,39 @@ const NAV = [
 ]
 
 const cur = ref((location.hash || '#dashboard').slice(1))
+const dark = ref(false)
+
+function applyTheme(d) {
+	dark.value = d
+	// 两个开关一起驱动：
+	//   data-theme  -> 本应用的令牌（卡片/表格等）
+	//   data-darkmode -> LuCI 主题自身的暗色模式（页面背景/顶栏/侧栏/菜单）
+	document.documentElement.dataset.theme = d ? 'dark' : 'light'
+	document.documentElement.setAttribute('data-darkmode', d ? 'true' : 'false')
+	try { localStorage.setItem('fwx-theme', d ? 'dark' : 'light') } catch (e) {}
+}
+onMounted(() => {
+	let saved = ''
+	try { saved = localStorage.getItem('fwx-theme') || '' } catch (e) {}
+	if (saved) applyTheme(saved === 'dark')
+	else {
+		// 未设置过：跟随 LuCI 主题（data-darkmode）或系统
+		const luciDark = document.documentElement.getAttribute('data-darkmode') === 'true'
+		const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+		applyTheme(luciDark || sysDark)
+	}
+})
 const view = computed(() => (NAV.find(n => n.id === cur.value) || NAV[0]).c)
 window.addEventListener('hashchange', () => { cur.value = (location.hash || '#dashboard').slice(1) })
 </script>
 
 <template>
 	<div class="fwx-ui">
+		<div class="ui-bar">
+			<button class="ui-theme" type="button" @click="applyTheme(!dark)" :title="dark ? '切换到白天模式' : '切换到夜晚模式'">
+				{{ dark ? '☀' : '☾' }} {{ dark ? '白天' : '夜晚' }}
+			</button>
+		</div>
 		<div class="ui-tabs">
 			<a v-for="n in NAV" :key="n.id" :href="'#' + n.id" :class="{ on: cur === n.id }">{{ n.name }}</a>
 		</div>

@@ -145,6 +145,21 @@ return baseclass.extend({
 
 			/* be72: 模式切换重新设计 —— 顶部显式分段胶囊「简易 | 高级」，
 			   替代原来的右上角 ⋮ 下拉菜单（用户在窄屏下根本发现不了）。 */
+			// 样式内嵌：不依赖 design-system（STYLE_CARDS 可为 0）
+			if (!document.getElementById('fwx-mode-style')) {
+				const st = document.createElement('style');
+				st.id = 'fwx-mode-style';
+				st.textContent = [
+					'.mode-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:10px;',
+					'background:rgba(127,127,127,.15);border:1px solid rgba(127,127,127,.2)}',
+					'.mode-seg .seg-item{border:0;background:transparent;padding:4px 10px;border-radius:8px;',
+					'font-size:12px;color:inherit;opacity:.75;cursor:pointer;white-space:nowrap}',
+					'.mode-seg .seg-item.active{background:var(--primary,#0a7cff);color:#fff;opacity:1}',
+					'@media(max-width:768px){.mode-seg .seg-item{padding:3px 8px;font-size:11px;}}'
+				].join('');
+				document.head.appendChild(st);
+			}
+
 			const modeSwitch = E('div', { 'class': 'mode-seg' }, [
 				E('button', {
 					'class': 'seg-item' + (savedCategory === 'basic' ? ' active' : ''),
