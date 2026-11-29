@@ -36,28 +36,36 @@
 (function(){
 	var $=function(i){return document.getElementById(i);};
 	function post(u,d){return new Promise(function(r){try{new XHR().post(u,d,function(x,b){try{r(typeof b==='string'?JSON.parse(b):b);}catch(e){r(null);}});}catch(e){r(null);}});}
-	function api(u,p){return new Promise(function(r){try{new XHR().get(u,p,function(x,b){try{r(typeof b==='string'?JSON.parse(b):b);}catch(e){r(null);}});}catch(e){r(null);}});}
-	function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-	function load(){
-		api('<%=url("admin/fwx/get_mac_filter_rules")%>',{}).then(function(r){
-			var list=(r&&r.data&&r.data.list)||[];
-			$('mf-count').textContent=list.length+' 条';
-			var box=$('mf-body');
-			if(!list.length){box.innerHTML='<tr><td colspan="5" class="ds-hint-td">还没有规则</td></tr>';return;}
-			box.innerHTML=list.map(function(x){
-				var id=x.id!=null?x.id:'--';
-				var act=String(x.action)=== '1' || x.action==='allow' ? '允许' : '拒绝';
-				var n=(x.mac_list&&x.mac_list.length)||x.mac_count||0;
-				return '<tr><td>'+esc(id)+'</td><td>'+esc(x.name||('规则 '+id))+'</td><td>'+act+'</td><td>'+n+'</td>'+
-				'<td><button class="btn del" data-id="'+esc(id)+'">删除</button></td></tr>';
-			}).join('');
-			Array.prototype.forEach.call(box.querySelectorAll('.btn.del'),function(b){
-				b.addEventListener('click',function(){
-					if(!confirm('删除规则 '+b.getAttribute('data-id')+'?'))return;
-					post('<%=url("admin/fwx/delete_mac_filter_rule")%>',{rule_id:b.getAttribute('data-id')}).then(load);
+	function api(name, params) {
+		return new Promise(function (resolve) {
+			var url = (typeof name === 'string' && name.indexOf('/') === 0) ? name : (BASE + name);
+			try {
+				new XHR().get(url, params || null, function (x, data) {
+					var obj = null;
+					try { obj = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) {}
+					if (!obj || (obj && obj.code && obj.code !== 2000)) {
+						try {
+							window.__fwxErr = window.__fwxErr || [];
+							window.__fwxErr.push(name + ' [HTTP ' + x.status + '] ' + String(data).slice(0, 120));
+							showApiErr();
+						} catch (e) {}
+					}
+					resolve(obj);
 				});
-			});
+			} catch (e) { resolve(null); }
 		});
+	}
+	function showApiErr() {
+		var el = document.getElementById('fwx-api-err');
+		if (!el) {
+			el = document.createElement('div');
+			el.id = 'fwx-api-err';
+			el.style.cssText = 'position:sticky;top:0;z-index:99;background:#fdecea;color:#a12;border:1px solid #f5c2c0;border-radius:8px;padding:8px 12px;font-size:11px;margin-bottom:10px;white-space:pre-wrap;max-height:110px;overflow:auto';
+			var host = document.querySelector('.fwx-dash,.fwx-users,.fwx-traffic,.fwx-audit,.fwx-fw,.fwx-sys') || document.body;
+			host.insertBefore(el, host.firstChild);
+		}
+		el.style.display = 'block';
+		el.textContent = '数据加载异常（把这段发给我可直接定位）：\n' + (window.__fwxErr || []).slice(-4).join('\n');
 	}
 	$('mf-add').addEventListener('click',function(){
 		var name=$('mf-name').value.trim();

@@ -37,27 +37,36 @@
 (function () {
 	var $=function(id){return document.getElementById(id);};
 	var BASE='<%=url("admin/internet_record_whitelist_api/")%>';
-	function api(n,p){return new Promise(function(r){try{new XHR().get(BASE+n,p,function(x,b){try{r(typeof b==='string'?JSON.parse(b):b);}catch(e){r(null);}});}catch(e){r(null);}});}
-	function post(n,d){return new Promise(function(r){try{new XHR().post(BASE+n,d,function(x,b){try{r(typeof b==='string'?JSON.parse(b):b);}catch(e){r(null);}});}catch(e){r(null);}});}
-	function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-	function load(){
-		api('get_record_whitelist',{}).then(function(r){
-			var list=(r&&r.data&&(r.data.list||r.data))||[];
-			if(!Array.isArray(list)) list=[];
-			$('wl-count').textContent=list.length+' 条';
-			var box=$('wl-body');
-			if(!list.length){box.innerHTML='<tr><td colspan="3" class="ds-hint-td">白名单为空</td></tr>';return;}
-			box.innerHTML=list.map(function(x){
-				var mac=x.mac||x; var note=x.note||x.comment||'';
-				return '<tr><td>'+esc(mac)+'</td><td>'+esc(note)+'</td><td><button class="btn del" data-mac="'+esc(mac)+'">移出</button></td></tr>';
-			}).join('');
-			Array.prototype.forEach.call(box.querySelectorAll('.btn.del'),function(b){
-				b.addEventListener('click',function(){
-					if(!confirm('移出白名单：'+b.getAttribute('data-mac')+'?'))return;
-					post('del_record_whitelist',{mac:b.getAttribute('data-mac')}).then(load);
+	function api(name, params) {
+		return new Promise(function (resolve) {
+			var url = (typeof name === 'string' && name.indexOf('/') === 0) ? name : (BASE + name);
+			try {
+				new XHR().get(url, params || null, function (x, data) {
+					var obj = null;
+					try { obj = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) {}
+					if (!obj || (obj && obj.code && obj.code !== 2000)) {
+						try {
+							window.__fwxErr = window.__fwxErr || [];
+							window.__fwxErr.push(name + ' [HTTP ' + x.status + '] ' + String(data).slice(0, 120));
+							showApiErr();
+						} catch (e) {}
+					}
+					resolve(obj);
 				});
-			});
+			} catch (e) { resolve(null); }
 		});
+	}
+	function showApiErr() {
+		var el = document.getElementById('fwx-api-err');
+		if (!el) {
+			el = document.createElement('div');
+			el.id = 'fwx-api-err';
+			el.style.cssText = 'position:sticky;top:0;z-index:99;background:#fdecea;color:#a12;border:1px solid #f5c2c0;border-radius:8px;padding:8px 12px;font-size:11px;margin-bottom:10px;white-space:pre-wrap;max-height:110px;overflow:auto';
+			var host = document.querySelector('.fwx-dash,.fwx-users,.fwx-traffic,.fwx-audit,.fwx-fw,.fwx-sys') || document.body;
+			host.insertBefore(el, host.firstChild);
+		}
+		el.style.display = 'block';
+		el.textContent = '数据加载异常（把这段发给我可直接定位）：\n' + (window.__fwxErr || []).slice(-4).join('\n');
 	}
 	$('wl-add').addEventListener('click',function(){
 		var mac=$('wl-mac').value.trim();

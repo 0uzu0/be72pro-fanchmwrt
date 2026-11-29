@@ -36,7 +36,15 @@
 <script>
 (function () {
 	var $=function(id){return document.getElementById(id);};
-	function api(u,p){return new Promise(function(r){try{new XHR().get(u,p,function(x,b){try{r(typeof b==='string'?JSON.parse(b):b);}catch(e){r(null);}});}catch(e){r(null);}});}
+	function api(u,p){return new Promise(function(r){
+		try{new XHR().get(u,p,function(x,b){var o=null;try{o=(typeof b==='string')?JSON.parse(b):b;}catch(e){}
+			if(!o||(o.code&&o.code!==2000)){window.__fwxErr=window.__fwxErr||[];window.__fwxErr.push(u+' [HTTP '+x.status+'] '+String(b).slice(0,100));showApiErr();}
+			r(o);});}catch(e){r(null);}});}
+	function showApiErr(){var el=document.getElementById('fwx-api-err');
+		if(!el){el=document.createElement('div');el.id='fwx-api-err';
+			el.style.cssText='position:sticky;top:0;z-index:99;background:#fdecea;color:#a12;border:1px solid #f5c2c0;border-radius:8px;padding:8px 12px;font-size:11px;margin-bottom:10px;white-space:pre-wrap;max-height:110px;overflow:auto';
+			var host=document.querySelector('.fwx-feat,.fwx-sys,.fwx-af')||document.body;host.insertBefore(el,host.firstChild);}
+		el.style.display='block';el.textContent='数据加载异常：\n'+(window.__fwxErr||[]).slice(-4).join('\n');}
 	api('<%=url("admin/fwx/get_feature_info")%>',{}).then(function(r){
 		var d=r&&r.data; if(!d) return;
 		$('f-ver').textContent=d.version||'--';

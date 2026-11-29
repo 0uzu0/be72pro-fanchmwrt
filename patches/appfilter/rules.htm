@@ -49,50 +49,36 @@
 <script>
 (function(){
 	var $=function(i){return document.getElementById(i);};
-	function api(u,p){return new Promise(function(r){try{new XHR().get(u,p,function(x,b){try{r(typeof b==='string'?JSON.parse(b):b);}catch(e){r(null);}});}catch(e){r(null);}});}
-	function post(u,d){return new Promise(function(r){try{new XHR().post(u,d,function(x,b){try{r(typeof b==='string'?JSON.parse(b):b);}catch(e){r(null);}});}catch(e){r(null);}});}
-	function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-	api('<%=url("admin/fwx/get_filter_rules")%>',{}).then(function(r){
-		var list=(r&&r.data&&r.data.list)||[];
-		$('af-count').textContent=list.length+' 条';
-		var box=$('af-body');
-		if(!list.length){box.innerHTML='<tr><td colspan="3" class="ds-hint-td">还没有过滤规则</td></tr>';return;}
-		box.innerHTML=list.map(function(x){
-			var appname=x.app_name||x.name||('应用 '+(x.app_id!=null?x.app_id:'--'));
-			var act=String(x.action)==='0'?'拒绝':'允许';
-			return '<tr><td>'+esc(x.id!=null?x.id:'--')+'</td><td>'+esc(appname)+'</td><td>'+act+'</td></tr>';
-		}).join('');
-	});
-	function loadLive(){
-		api('<%=url("admin/fwx/get_dashboard_common")%>',{}).then(function(r){
-			var d=r&&r.data&&r.data.active_app;
-			var list=(d&&d.list)||[];
-			// 被拦截记录（drop=1，真实字段）
-			var drops=list.filter(function(a){ return Number(a.drop)===1; });
-			var dc=document.getElementById('af-drop-count');
-			if(dc) dc.textContent=drops.length;
-			var dbox=document.getElementById('af-drop');
-			if(dbox){
-				dbox.innerHTML = drops.length ? drops.slice(0,8).map(function(a){
-					return '<div class="dev-row"><div class="dev-ico" style="color:#d33">✕</div>'+
-					'<div class="dev-main"><div class="nm">'+esc(a.name||'未知应用')+'</div>'+
-					'<div class="meta">'+esc(a.domain||a.mac||'')+'</div></div></div>';
-				}).join('') : '<div class="sub-text">暂无拦截</div>';
-			}
-			var box=$('af-live');
-			if(!list.length){box.innerHTML='<div class="sub-text">当前无活跃连接</div>';return;}
-			var seen={};
-			box.innerHTML=list.filter(function(a){if(!a.name||seen[a.name])return false;seen[a.name]=1;return true;}).slice(0,8).map(function(a){
-				return '<div class="dev-row"><div class="dev-ico">'+esc(String(a.name).slice(0,1))+'</div>'+
-				'<div class="dev-main"><div class="nm">'+esc(a.name)+'</div><div class="meta">'+esc(a.domain||a.mac||'')+'</div></div>'+
-				'<button class="btn" data-app="'+esc(a.id)+'">禁止</button></div>';
-			}).join('');
-			Array.prototype.forEach.call(box.querySelectorAll('.btn[data-app]'),function(b){
-				b.addEventListener('click',function(){
-					post('<%=url("admin/fwx/add_filter_rule")%>',{app_id:Number(b.getAttribute('data-app')),action:0}).then(function(){loadLive();});
+	function api(name, params) {
+		return new Promise(function (resolve) {
+			var url = (typeof name === 'string' && name.indexOf('/') === 0) ? name : (BASE + name);
+			try {
+				new XHR().get(url, params || null, function (x, data) {
+					var obj = null;
+					try { obj = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) {}
+					if (!obj || (obj && obj.code && obj.code !== 2000)) {
+						try {
+							window.__fwxErr = window.__fwxErr || [];
+							window.__fwxErr.push(name + ' [HTTP ' + x.status + '] ' + String(data).slice(0, 120));
+							showApiErr();
+						} catch (e) {}
+					}
+					resolve(obj);
 				});
-			});
+			} catch (e) { resolve(null); }
 		});
+	}
+	function showApiErr() {
+		var el = document.getElementById('fwx-api-err');
+		if (!el) {
+			el = document.createElement('div');
+			el.id = 'fwx-api-err';
+			el.style.cssText = 'position:sticky;top:0;z-index:99;background:#fdecea;color:#a12;border:1px solid #f5c2c0;border-radius:8px;padding:8px 12px;font-size:11px;margin-bottom:10px;white-space:pre-wrap;max-height:110px;overflow:auto';
+			var host = document.querySelector('.fwx-dash,.fwx-users,.fwx-traffic,.fwx-audit,.fwx-fw,.fwx-sys') || document.body;
+			host.insertBefore(el, host.firstChild);
+		}
+		el.style.display = 'block';
+		el.textContent = '数据加载异常（把这段发给我可直接定位）：\n' + (window.__fwxErr || []).slice(-4).join('\n');
 	}
 	loadLive();setInterval(loadLive,8000);
 })();

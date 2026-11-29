@@ -87,9 +87,34 @@
 
 	function api(name, params) {
 		return new Promise(function (resolve) {
-			try { new XHR().get(BASE + name, params, function (x, b) { try { resolve(typeof b === 'string' ? JSON.parse(b) : b); } catch (e) { resolve(null); } }); }
-			catch (e) { resolve(null); }
+			var url = (typeof name === 'string' && name.indexOf('/') === 0) ? name : (BASE + name);
+			try {
+				new XHR().get(url, params || null, function (x, data) {
+					var obj = null;
+					try { obj = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) {}
+					if (!obj || (obj && obj.code && obj.code !== 2000)) {
+						try {
+							window.__fwxErr = window.__fwxErr || [];
+							window.__fwxErr.push(name + ' [HTTP ' + x.status + '] ' + String(data).slice(0, 120));
+							showApiErr();
+						} catch (e) {}
+					}
+					resolve(obj);
+				});
+			} catch (e) { resolve(null); }
 		});
+	}
+	function showApiErr() {
+		var el = document.getElementById('fwx-api-err');
+		if (!el) {
+			el = document.createElement('div');
+			el.id = 'fwx-api-err';
+			el.style.cssText = 'position:sticky;top:0;z-index:99;background:#fdecea;color:#a12;border:1px solid #f5c2c0;border-radius:8px;padding:8px 12px;font-size:11px;margin-bottom:10px;white-space:pre-wrap;max-height:110px;overflow:auto';
+			var host = document.querySelector('.fwx-dash,.fwx-users,.fwx-traffic,.fwx-audit,.fwx-fw,.fwx-sys') || document.body;
+			host.insertBefore(el, host.firstChild);
+		}
+		el.style.display = 'block';
+		el.textContent = '数据加载异常（把这段发给我可直接定位）：\n' + (window.__fwxErr || []).slice(-4).join('\n');
 	}
 	function post(name, data) {
 		return new Promise(function (resolve) {
