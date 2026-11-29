@@ -118,5 +118,5 @@ function set_alert_cfg()
 	luci.http.write_json({ code = 2000 })
 end
 
-entry({"admin", "fwx", "get_alert_cfg"}, call("get_alert_cfg"), nil).leaf = true
-entry({"admin", "fwx", "set_alert_cfg"}, call("set_alert_cfg"), nil).leaf = true
+entry({"admin", "fwx", "get_alert_cfg"}, function() get_alert_cfg() end).leaf = true
+entry({"admin", "fwx", "set_alert_cfg"}, function() set_alert_cfg() end).leaf = true
