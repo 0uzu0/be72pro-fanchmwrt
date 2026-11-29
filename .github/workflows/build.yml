@@ -20,12 +20,12 @@ on:
         default: 'yes'
   push:
     branches: [main]
-    paths:
-      - 'defconfig/**'
-      - 'patches/**'
-      - 'scripts/**'
-      - 'VERSION'
-      - '.github/workflows/**'
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'patches/ui/**'
+      - 'patches/theme/**'
+      - 'patches/alert/**' 
 
 permissions:
   contents: write

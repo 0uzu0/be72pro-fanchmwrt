@@ -1,0 +1,128 @@
+name: UI quick release
+
+# 只改前端（Vue/主题/壳/controller）时触发：
+# 1. 本地构建 Vue 产物
+# 2. 下载上一个完整 Release 的整合包（固件/内核/后端不变）
+# 3. 替换包内的前端文件，重新打包发布
+# 全程 ~2 分钟，无需编译固件
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'patches/ui/**'
+      - 'patches/theme/**'
+
+concurrency:
+  group: be72-fwx-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  ui-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build UI
+        run: |
+          cd patches/ui
+          npm ci || npm install --no-audit --no-fund
+          npm run build
+          echo "UI 构建完成：$(du -sk dist | cut -f1)KB"
+
+      - name: Find latest full release
+        id: prev
+        run: |
+          # 取「最新创建」的 release（不用 /latest，它会被 prerelease 干扰）
+          REL=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            "https://api.github.com/repos/${{ github.repository }}/releases?per_page=1" | \
+            python3 -c "import json,sys; r=json.load(sys.stdin)[0]; print(r['tag_name'])")
+          echo "基于: $REL"
+          echo "tag=$REL" >> $GITHUB_OUTPUT
+          # 该 release 的整合包 URL
+          URL=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            "https://api.github.com/repos/${{ github.repository }}/releases/tags/$REL" | \
+            python3 -c "
+import json,sys
+r=json.load(sys.stdin)
+for a in r['assets']:
+    if a['name'].endswith('.tar.gz') and 'fwx-pkg' in a['name']:
+        print(a['browser_download_url']); break")
+          [ -n "$URL" ] || { echo "!! 上一个 release 没有整合包，无法做 UI-only 发布"; exit 1; }
+          echo "url=$URL" >> $GITHUB_OUTPUT
+
+      - name: Download & repack
+        run: |
+          set -e
+          cd /tmp
+          wget -q -O base.tgz "${{ steps.prev.outputs.url }}"
+          rm -rf pkg && tar xzf base.tgz
+          PKGDIR=$(ls -d be72pro-fwx-pkg-*/)
+          echo "基础包: $PKGDIR"
+          # 用新前端替换包内文件
+          NEWUI=/tmp/newui
+          mkdir -p "$NEWUI"
+          cp -r "$GITHUB_WORKSPACE/patches/ui/dist" "$NEWUI/"
+          cp -f "$GITHUB_WORKSPACE/patches/ui/shell/page.htm" "$NEWUI/usr/lib/lua/luci/view/fwx_ui/page.htm"
+          cp -f "$GITHUB_WORKSPACE/patches/ui/shell/fwx_ui.lua" "$NEWUI/usr/lib/lua/luci/controller/fwx_ui.lua"
+          cp -f "$GITHUB_WORKSPACE/patches/ui/shell/menu-fanchmwrt.js" \
+            "$NEWUI/usr/lib/lua/luci/controller/menu-fanchmwrt.js"
+          # 按包内实际结构放到位
+          cd "$PKGDIR"
+          # 1) 顶层 www（若有）
+          [ -d www/luci-static/fwx-ui ] && rm -rf www/luci-static/fwx-ui && cp -r "$NEWUI/dist" www/luci-static/fwx-ui
+          # 2) ipk 里通常不带静态前端（前端是 luci-app-fwx-resources / 或直接 www）——
+          #    整合包的 www 由 install.sh 铺设，替换 ipk 内的 resources 包更可靠
+          RES=$(find . -name "luci-app-fwx-resources_*.ipk" | head -1)
+          if [ -n "$RES" ]; then
+            mkdir -p res && cd res && ar x "../$RES" 2>/dev/null || tar xzf "../$RES"
+            # data.tar.gz -> www
+            tar xzf data.tar.gz 2>/dev/null || true
+            find . -path "*luci-static/fwx-ui*" -type f -delete
+            rm -rf ./www/luci-static/fwx-ui
+            cp -r "$NEWUI/dist" ./www/luci-static/fwx-ui
+            tar czf data.tar.gz www 2>/dev/null || tar czf data.tar.gz ./www
+            # 重新封 ipk
+            echo "2.0" > debian-binary
+            ar r "../$RES" debian-binary control.tar.gz data.tar.gz 2>/dev/null || \
+              tar czf "../$RES" debian-binary control.tar.gz data.tar.gz
+            cd ..
+          fi
+          echo "前端已替换"
+
+      - name: Repack bundle
+        run: |
+          cd /tmp
+          PKGDIR=$(ls -d be72pro-fwx-pkg-*/)
+          OLD_TAG="${{ steps.prev.outputs.tag }}"
+          # 版本递增（patch +1）
+          NEWV=$(echo "$OLD_TAG" | sed -E 's/v([0-9]+)\.([0-9]+)\.([0-9]+)-b([0-9]+)/\1.\2.\3/')
+          NEWB=$(( $(echo "$OLD_TAG" | sed -E 's/.*-b([0-9]+)/\1/') + 1 ))
+          NEWTAG="v${NEWV}-b${NEWB}"
+          NAME="be72pro-fwx-pkg-${NEWV}-b${NEWB}"
+          cd "$PKGDIR"
+          [ -f ../fwx-update.sh ] && cp ../fwx-update.sh ../fwx-update.sh.bak 2>/dev/null || true
+          tar czf "/tmp/${NAME}.tar.gz" .
+          cd /tmp
+          sha256sum "${NAME}.tar.gz" > "${NAME}.tar.gz.sha256"
+          echo "NAME=$NAME" >> $GITHUB_ENV
+          echo "NEWTAG=$NEWTAG" >> $GITHUB_ENV
+
+      - name: Create release
+        run: |
+          gh release create "${{ env.NEWTAG }}" \
+            "/tmp/${{ env.NAME }}.tar.gz" "/tmp/${{ env.NAME }}.tar.gz.sha256" \
+            --title "v${{ env.NEWTAG }}" \
+            --notes "UI-only 更新（基于 $(echo "${{ steps.prev.outputs.tag }}" | tr -d 'v') 的固件）：
+          - 前端页面调整，内核/固件无变化
+          - 直接 fwx update 即可" || \
+          gh release upload "${{ env.NEWTAG }}" \
+            "/tmp/${{ env.NAME }}.tar.gz" "/tmp/${{ env.NAME }}.tar.gz.sha256" --clobber
