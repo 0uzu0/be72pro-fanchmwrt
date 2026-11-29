@@ -50,12 +50,7 @@ jobs:
           # 该 release 的整合包 URL
           URL=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
             "https://api.github.com/repos/${{ github.repository }}/releases/tags/$REL" | \
-            python3 -c "
-import json,sys
-r=json.load(sys.stdin)
-for a in r['assets']:
-    if a['name'].endswith('.tar.gz') and 'fwx-pkg' in a['name']:
-        print(a['browser_download_url']); break")
+            python3 -c "import json,sys; r=json.load(sys.stdin); [print(a['browser_download_url']) for a in r['assets'] if a['name'].endswith('.tar.gz') and 'fwx-pkg' in a['name']]" | head -1)
           [ -n "$URL" ] || { echo "!! 上一个 release 没有整合包，无法做 UI-only 发布"; exit 1; }
           echo "url=$URL" >> $GITHUB_OUTPUT
 
