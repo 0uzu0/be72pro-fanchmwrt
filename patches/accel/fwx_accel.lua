@@ -5,6 +5,8 @@ module("luci.controller.fwx_accel", package.seeall)
 
 function index()
 	if not nixio.fs.access("/etc/config/fwx") then
+	entry({"admin", "fwx", "get_alert_cfg"}, function() get_alert_cfg() end).leaf = true
+	entry({"admin", "fwx", "set_alert_cfg"}, function() set_alert_cfg() end).leaf = true
 		return
 	end
 	-- 统一 UI（v2.1.0）：页面提升为顶级菜单节点（原注册在 admin/fwx 匿名 API
@@ -118,5 +120,3 @@ function set_alert_cfg()
 	luci.http.write_json({ code = 2000 })
 end
 
-entry({"admin", "fwx", "get_alert_cfg"}, function() get_alert_cfg() end).leaf = true
-entry({"admin", "fwx", "set_alert_cfg"}, function() set_alert_cfg() end).leaf = true
