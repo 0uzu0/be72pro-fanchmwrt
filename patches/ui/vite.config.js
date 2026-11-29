@@ -6,10 +6,14 @@ export default defineConfig({
   base: '/luci-static/fwx-ui/',
   build: {
     outDir: 'dist',
-    // 固定文件名：壳页面（LuCI 模板）要静态引用，不能用 hash
+    // 固定文件名 + 多入口（壳页面/登录页静态引用，不能用 hash）
     rollupOptions: {
+      input: {
+        app: 'index.html',
+        login: 'login.html'
+      },
       output: {
-        entryFileNames: 'assets/app.js',
+        entryFileNames: 'assets/[name].js',
         chunkFileNames: 'assets/[name].js',
         assetFileNames: 'assets/[name][extname]'
       }

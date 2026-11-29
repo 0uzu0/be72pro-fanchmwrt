@@ -1,0 +1,22 @@
+{#
+  登录页（Vue 版本）：壳只做注入 + 挂载，视觉与交互全部在 Login.vue
+  字段与提交地址保持不变：luci_username / luci_password / POST 当前 URL
+-#}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>{{ _('Login') }} · 智能路由控制台</title>
+	<link rel="stylesheet" href="/luci-static/fwx-ui/assets/login.css">
+</head>
+<body>
+	<div id="fwx-login"></div>
+	{% if (fuser): %}
+	<script>window.__FWX_LOGIN = { fuser: true };</script>
+	{% else: %}
+	<script>window.__FWX_LOGIN = { fuser: false };</script>
+	{% endif %}
+	<script type="module" src="/luci-static/fwx-ui/assets/login.js"></script>
+</body>
+</html>
