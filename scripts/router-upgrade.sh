@@ -207,6 +207,28 @@ else
 	echo "    [x] fwxd 无应答 —— 看 logread | grep fwxd"
 fi
 echo "    特征库条目：$(grep -c '^[0-9]' /etc/fwxd/feature.cfg 2>/dev/null || echo '?')"
+# rule_manager 是 fwx 的规则守护（黑名单/审计/四类加速都靠它）。它是 lua 脚本，
+# 语法错一个 end 就会让 procd 崩溃重启 —— 页面照常打开，规则与加速却全静默失效。
+# v2.3.9 首装就踩过：opkg 返回成功但磁盘上仍是旧文件，必须在这里硬校验。
+if [ -x /usr/bin/rule_manager ]; then
+	if ! command -v lua >/dev/null 2>&1; then
+		echo "    [!] 无 lua，跳过 rule_manager 语法校验"
+	elif lua -e 'assert(loadfile("/usr/bin/rule_manager"))' >/dev/null 2>&1; then
+		echo "    [v] rule_manager 语法正常（$(wc -c < /usr/bin/rule_manager) 字节）"
+	else
+		echo "    [x] rule_manager 语法错误 —— procd 会崩溃重启，黑名单与四类加速全部失效"
+		FAIL=1
+	fi
+	if grep -q "check_and_apply_accel" /usr/bin/rule_manager 2>/dev/null; then
+		echo "    [v] rule_manager 含四类加速联动"
+	else
+		echo "    [x] rule_manager 缺四类加速联动（旧文件没被替换）"
+		FAIL=1
+	fi
+else
+	echo "    [x] 没有 /usr/bin/rule_manager"
+	FAIL=1
+fi
 # 内核位图：只有本次真的换上了新 fwx.ko 才会出现。缺失时 rule_manager 的
 # 四类加速联动（uci fwx.accel.* -> /proc/sys/fwx/accel_ids）会一直失败。
 if [ -e /proc/sys/fwx/accel_ids ]; then

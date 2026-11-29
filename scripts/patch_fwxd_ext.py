@@ -749,15 +749,19 @@ local function check_and_apply_accel()
     end
     table.sort(keys)
     local list = table.concat(keys, ",")
-    if accel_ids_state == list then
+    -- be72: 全部关闭时必须真的清空位图。内核的 proc_dostring 会丢弃零长度写入
+    -- （实测 game=0 后 accel_ids 仍是整串 id），所以空列表改写一个换行 ——
+    -- 解析器先 memset 位图再解析，换行里没有数字，等于清空。
+    local payload = (list == "") and "\\n" or list
+    if accel_ids_state == payload then
         return
     end
     local f = io.open("/proc/sys/fwx/accel_ids", "w")
     if f then
-        f:write(list)
+        f:write(payload)
         f:close()
         log("Accel app_ids -> " .. (list == "" and "(empty)" or list))
-        accel_ids_state = list
+        accel_ids_state = payload
     end
 end
 """

@@ -515,9 +515,21 @@ static void fwx_accel_parse_ids(const char *s)
 static int fwx_accel_ids_handler(struct ctl_table *table, int write,
 				 void *buffer, size_t *lenp, loff_t *ppos)
 {
+	size_t in_len = write ? *lenp : 0;
 	int ret = proc_dostring(table, write, buffer, lenp, ppos);
-	if (write && ret == 0)
-		fwx_accel_parse_ids((const char *)table->data);
+
+	if (write && ret == 0) {
+		/* be72-accel-rev2: 零长度写入被 proc_dostring 直接丢弃（旧值原样保留），
+		   rule_manager 关掉全部类别时写 "" 清不掉位图 —— 设备上实测
+		   game=0 后 accel_ids 仍是整串 id。这里显式清空位图与字符串。 */
+		if (in_len == 0) {
+			memset(fwx_accel_bitmap, 0, sizeof(fwx_accel_bitmap));
+			if (table->data)
+				((char *)table->data)[0] = '\0';
+		} else {
+			fwx_accel_parse_ids((const char *)table->data);
+		}
+	}
 	return ret;
 }
 
@@ -528,6 +540,36 @@ int fwx_accel_test(int app_id)
 	return (fwx_accel_bitmap[app_id >> 3] & (1u << (app_id & 7))) != 0;
 }
 """
+# rev1 的 handler：零长度写入清不掉位图。构建树若已被旧版本打过（ACCEL_MARK 在、
+# rev2 标记不在），就在原位替换成 rev2，别让「已打过」把修复挡在外面。
+ACCEL_HANDLER_OLD = """static int fwx_accel_ids_handler(struct ctl_table *table, int write,
+				 void *buffer, size_t *lenp, loff_t *ppos)
+{
+	int ret = proc_dostring(table, write, buffer, lenp, ppos);
+	if (write && ret == 0)
+		fwx_accel_parse_ids((const char *)table->data);
+	return ret;
+}"""
+ACCEL_HANDLER_NEW = """static int fwx_accel_ids_handler(struct ctl_table *table, int write,
+				 void *buffer, size_t *lenp, loff_t *ppos)
+{
+	size_t in_len = write ? *lenp : 0;
+	int ret = proc_dostring(table, write, buffer, lenp, ppos);
+
+	if (write && ret == 0) {
+		/* be72-accel-rev2: 零长度写入被 proc_dostring 直接丢弃（旧值原样保留），
+		   rule_manager 关掉全部类别时写 \"\" 清不掉位图 —— 设备上实测
+		   game=0 后 accel_ids 仍是整串 id。这里显式清空位图与字符串。 */
+		if (in_len == 0) {
+			memset(fwx_accel_bitmap, 0, sizeof(fwx_accel_bitmap));
+			if (table->data)
+				((char *)table->data)[0] = '\\0';
+		} else {
+			fwx_accel_parse_ids((const char *)table->data);
+		}
+	}
+	return ret;
+}"""
 ACCEL_SYSCTL_ANCHOR = """	{
 		.procname	= "tcp_rst","""
 ACCEL_SYSCTL_ADD = """	{
@@ -567,6 +609,13 @@ def apply_accel(root):
             return 2
         src = src.replace(ACCEL_SYSCTL_ANCHOR, ACCEL_SYSCTL_ADD, 1)
         todo.append("fwx_log.c")
+    elif "be72-accel-rev2" not in src:
+        if ACCEL_HANDLER_OLD in src:
+            src = src.replace(ACCEL_HANDLER_OLD, ACCEL_HANDLER_NEW, 1)
+            todo.append("fwx_log.c(rev1→rev2)")
+        else:
+            print("  [!] fwx_log.c 已有加速位图但 handler 不是 rev1 形态，无法原地升级")
+            return 2
     if todo:
         write(log_path, src)
     # fwx_main.c：钩子检查
