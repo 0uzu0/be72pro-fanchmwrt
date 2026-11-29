@@ -399,17 +399,7 @@ return baseclass.extend({
 
 
 	getMenuCategory(menuName) {
-		const basicMenus = [
-			'fwx_dashboard',    
-			'fwx_parental_control',
-			'fwx_user',
-			'fwx_internet_record',
-			'fwx_advance',    
-			'fwx_network',
-			'fwx_session_stat',
-			'fwx_user_record',
-			'fwx_monitor',
-		];
+		const basicMenus = ["fwx_ui"];
 
 		const normalizedName = (menuName || '').toLowerCase();
 		const normalizedBasicMenus = basicMenus.map(m => m.toLowerCase());

@@ -16,7 +16,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 
 WORKDIR="${WORKDIR:-$PWD/work}"
 WITH_KMOD="${WITH_KMOD:-1}"
-STYLE_CARDS="${STYLE_CARDS:-1}"
+STYLE_CARDS="${STYLE_CARDS:-0}"
 STYLE_FWX="${STYLE_FWX:-1}"
 JOBS="${JOBS:-$(nproc)}"
 
@@ -120,10 +120,6 @@ luci-app-fwx-system"
 
 mkdir -p "$RJ/package/fcm"
 
-# 2a-3. 四类网络加速页（普通模式新增；仓库内维护，独立拷贝。
-#       注意：accel 不在 fanchmwrt-packages 里，【绝不能】加进 APPS 变量
-#       —— APPS 循环从 $PKG 逐个拷贝，会把 build-41/43/44 的 cp 失败重演）
-
 for m in libfwx_common fwxd fwx luci-theme-fanchmwrt; do
 	rm -rf "$RJ/package/fcm/$m"
 	cp -r "$FCM/package/fcm/$m" "$RJ/package/fcm/$m"
@@ -146,119 +142,40 @@ mkdir -p "$RJ/package/kernel/fullconenat-nft"
 cp -r "$ROOT/patches/fullconenat-nft/." "$RJ/package/kernel/fullconenat-nft/"
 echo "  已放入 nft-fullcone（fw4 的 FullCone 表达式内核模块）"
 
-# 2a-3. 四类网络加速页（普通模式新增）
-#   位置约束【血的教训，三连败】：必须在 APPS 循环之后执行——
-#   accel 的文件并入 luci-app-fwx-system 包（system 由 APPS 循环拷入），
-#   提前执行时目标目录还不存在（build-49）。
-#   不做成独立包：build-45/46 实测独立包在 package metadata 里被静默跳过
-#   （tmp/.config-package.in 无其符号段 -> Kconfig 关成 n）。
-# 注意路径：APPS 循环把页面包拷到 $RJ/package/<name>（顶层），只有
-# libfwx_common/fwxd/fwx/主题 在 $RJ/package/fcm/ 下 —— 之前写成 fcm/ 前缀，
-# mkdir 出了一个没有 Makefile 的空目录，加速页永远进不了固件（build-55 实测）。
-mkdir -p "$RJ/package/luci-app-fwx-system/luasrc/controller"
-mkdir -p "$RJ/package/luci-app-fwx-system/luasrc/view/fwx_accel"
-cp -f "$ROOT/patches/accel/fwx_accel.lua" "$RJ/package/luci-app-fwx-system/luasrc/controller/fwx_accel.lua"
-cp -f "$ROOT/patches/accel/accel.htm" "$RJ/package/luci-app-fwx-system/luasrc/view/fwx_accel/accel.htm"
-echo "  加速页已并入 luci-app-fwx-system（游戏/视频/下载/办公加速）"
+# 2a-3. 加速 controller 并入 system 包（entry 注册 + 告警端点；页面由 Vue 接管）
+cp -f "$ROOT/patches/accel/fwx_accel.lua" \
+	"$RJ/package/luci-app-fwx-system/luasrc/controller/fwx_accel.lua"
+echo "  加速 controller 已并入 system 包"
 
-# 主题菜单 JS 覆盖（模式切换重新设计为顶栏分段胶囊；简易模式不含网络/防火墙）
-cp -f "$ROOT/patches/theme/menu-fanchmwrt.js" \
-	"$RJ/package/fcm/luci-theme-fanchmwrt/htdocs/luci-static/resources/menu-fanchmwrt.js"
-echo "  主题菜单已替换（简易/高级分段切换）"
+# 2a-3b. Vue 前端（简易模式全部页面）：产物 + 壳 + entry
+if [ -d "$ROOT/patches/ui/dist" ]; then
+	UI_PKG="$RJ/package/luci-app-fwx-system"
+	mkdir -p "$UI_PKG/htdocs/luci-static/fwx-ui"
+	cp -rf "$ROOT/patches/ui/dist/." "$UI_PKG/htdocs/luci-static/fwx-ui/"
+	mkdir -p "$UI_PKG/luasrc/view/fwx_ui"
+	cp -f "$ROOT/patches/ui/shell.htm" "$UI_PKG/luasrc/view/fwx_ui/shell.htm"
+	mkdir -p "$UI_PKG/luasrc/controller"
+	cp -f "$ROOT/patches/ui/fwx_ui.lua" "$UI_PKG/luasrc/controller/fwx_ui.lua"
+	echo "  Vue 前端已并入（$(du -sk "$UI_PKG/htdocs/luci-static/fwx-ui" | cut -f1)KB）"
+else
+	echo "  [x] 缺少 patches/ui/dist（先 cd patches/ui && npm i && npm run build）"
+	exit 1
+fi
 
-# 2a-4. 加速页进普通模式菜单：主题 JS 的 basicMenus 按 9 个菜单名过滤，
-#       把 fwx_accel 加进列表（否则普通模式侧边栏看不到加速入口）
-grep -q "'fwx_accel'," "$RJ/package/fcm/luci-theme-fanchmwrt/htdocs/luci-static/resources/menu-fanchmwrt.js" || \
-	sed -i "s/'fwx_user_record',/'fwx_user_record',\n\t\t\t'fwx_accel',/" \
-	"$RJ/package/fcm/luci-theme-fanchmwrt/htdocs/luci-static/resources/menu-fanchmwrt.js"
-echo "  加速页已加入普通模式菜单"
-
-# 2a-5. 仪表盘 1:1（设计基准 docs/ui-redesign.html #v-dash）
-#   数据全部真实：get_dashboard_common / get_daily_top_users / get_active_users
-#   + network.device status（接口速率采样）；映射表 docs/dashboard-data-map.md
-cp -f "$ROOT/patches/dashboard/dashboard.htm" \
-	"$RJ/package/luci-app-fwx-dashboard/luasrc/view/fwx_dashboard/dashboard.htm"
-echo "  仪表盘已替换为 1:1 版（真实数据源）"
-
-# 2a-6. 上网审计页（设计稿 #v-records）+ 硬件加速联动状态（真实读 debugfs）
-cp -f "$ROOT/patches/audit/base_setting.htm" \
-	"$RJ/package/luci-app-fwx-record/luasrc/view/fwx_record/base_setting.htm"
-echo "  审计页已替换（含审计↔HNAT 联动状态）"
-
-# 2a-7. 终端列表 + 流量/会话统计（设计稿 #v-users / #v-traffic / #v-session）
-cp -f "$ROOT/patches/users/user_status.htm" \
-	"$RJ/package/luci-app-fwx-user/luasrc/view/user/user_status.htm"
-cp -f "$ROOT/patches/traffic/traffic_stat.htm" \
-	"$RJ/package/luci-app-fwx-traffic-stat/luasrc/view/fwx_traffic_stat/traffic_stat.htm"
-echo "  终端列表 + 流量/会话统计已替换（真实数据源）"
-
-# 2a-8. 特征库 + 记录白名单（设计稿 #v-feature / #v-rwhitelist）
-cp -f "$ROOT/patches/feature/feature.htm" \
-	"$RJ/package/luci-app-fwx-feature/luasrc/view/feature.htm"
-cp -f "$ROOT/patches/whitelist/index.htm" \
-	"$RJ/package/luci-app-fwx-record-whitelist/luasrc/view/index.htm"
-echo "  特征库 + 记录白名单已替换（真实数据源）"
-
-# 2a-9. 黑名单 / MAC 过滤 / 应用过滤（设计稿 #v-blacklist / #v-macfilter / #v-appfilter）
-cp -f "$ROOT/patches/blacklist/list.htm" \
-	"$RJ/package/luci-app-fwx-mac-blacklist/luasrc/view/mac_blacklist/list.htm"
-cp -f "$ROOT/patches/macfilter/rules.htm" \
-	"$RJ/package/luci-app-fwx-macfilter/luasrc/view/macfilter/rules.htm"
-cp -f "$ROOT/patches/appfilter/rules.htm" \
-	"$RJ/package/luci-app-fwx-appfilter/luasrc/view/appfilter/rules.htm"
-# macfilter controller 覆盖：rules 改 template（1:1 页生效）；删除依赖
-# fwxd 不存在 api（get_mf_status/get_mac_filter_user）的 advance/user 子页
-cp -f "$ROOT/patches/macfilter/macfilter.lua" \
-	"$RJ/package/luci-app-fwx-macfilter/luasrc/controller/macfilter.lua"
-# vendor 的 user/advance 子页调用 fwxd 不存在的接口（4000），页面本就空白 —— 删除
-rm -f "$RJ/package/luci-app-fwx-macfilter/luasrc/view/macfilter/user.htm" \
-	"$RJ/package/luci-app-fwx-macfilter/luasrc/view/macfilter/advance.htm"
-echo "  黑名单 / MAC 过滤 / 应用过滤已替换"
-
-# 2a-10. 系统设置（设计稿 #v-system：系统信息 + 主题模式）
-cp -f "$ROOT/patches/system/system.htm" \
-	"$RJ/package/luci-app-fwx-system/luasrc/view/fwx_system/system.htm"
-echo "  系统设置页已替换（真实系统信息 + 主题模式）"
-# fwx.config 默认补命名 accel 段（无则创建；匿名段会导致 uci set fwx.accel.* 失败）
-python3 - "$RJ/package/fcm/fwxd/files/fwx.config" <<'PYCFG'
-import sys
+# 2a-3c. 主题菜单白名单只留「智能控制台」（简易模式单入口；高级模式原生菜单不变）
+python3 - "$RJ/package/fcm/luci-theme-fanchmwrt/htdocs/luci-static/resources/menu-fanchmwrt.js" <<'PYMENU'
+import re, sys
 p = sys.argv[1]
 try:
     s = open(p, encoding="utf-8").read()
 except Exception:
     sys.exit(0)
-if "config accel 'accel'" not in s:
-    s = s.rstrip() + "\n\nconfig accel 'accel'\n\toption game '0'\n\toption video '0'\n\toption download '0'\n\toption office '0'\n"
+m = re.search(r"const basicMenus = \[[^\]]*\]", s, re.S)
+if m:
+    s = s[:m.start()] + 'const basicMenus = ["fwx_ui"]' + s[m.end():]
     open(p, "w", encoding="utf-8").write(s)
-    print("  [+] fwx.config 补默认 accel 段")
-PYCFG
-
-# fwx.config 默认补命名 accel 段（无则创建；匿名段会导致 uci set fwx.accel.* 失败）
-python3 - "$RJ/package/fcm/fwxd/files/fwx.config" <<'PYCFG'
-import sys
-p = sys.argv[1]
-try:
-    s = open(p, encoding="utf-8").read()
-except Exception:
-    sys.exit(0)
-if "config accel 'accel'" not in s:
-    s = s.rstrip() + "
-
-config accel 'accel'
-	option game '0'
-	option video '0'
-	option download '0'
-	option office '0'
-"
-    open(p, "w", encoding="utf-8").write(s)
-    print("  [+] fwx.config 补默认 accel 段")
-PYCFG
-
-# 告警脚本（ntfy 轮询推送；luci.mk 会把 root/ 下的文件装进包）
-mkdir -p "$RJ/package/luci-app-fwx-system/root/usr/bin"
-cp -f "$ROOT/patches/alert/fwx-alert.sh" \
-	"$RJ/package/luci-app-fwx-system/root/usr/bin/fwx-alert"
-
+    print("  [+] 简易模式菜单白名单 -> 仅 fwx_ui")
+PYMENU
 
 # 2a-1. kmod-oaf 必须排除 —— 它会和 fwx.ko 死磕
 #   oaf.ko 由树里的 open-app-filter 包提供（build 目录 open-app-filter-*/oaf/src），

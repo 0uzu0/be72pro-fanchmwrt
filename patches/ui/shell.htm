@@ -1,0 +1,12 @@
+<%#
+ 简易模式唯一入口：Vue 应用壳
+ 只做三件事：加载产物、提供挂载点、（可选）首屏提示
+ 数据全部由前端经 /ubus 直连获取（不经过任何本仓库 controller）
+-%>
+<%+header%>
+<link rel="stylesheet" href="/luci-static/fwx-ui/assets/index.css">
+<div id="fwx-app">
+	<div style="padding:24px;color:#818b98;font-size:13px">控制台加载中…（若长时间无内容，请强制刷新 Ctrl+F5）</div>
+</div>
+<script type="module" src="/luci-static/fwx-ui/assets/app.js"></script>
+<%+footer%>
