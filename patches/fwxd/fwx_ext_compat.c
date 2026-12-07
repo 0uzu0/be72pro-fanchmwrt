@@ -2160,8 +2160,21 @@ int add_app_name_to_table(int id, const char *name)
        自定义特征的 App 名称由此进入 get_app_name_by_id 的查询范围 */
     extern app_name_info_t app_name_table[MAX_SUPPORT_APP_NUM];
     extern int g_app_count;
+    int i;
 
-    if (!name || !name[0] || g_app_count >= MAX_SUPPORT_APP_NUM)
+    if (!name || !name[0])
+        return -1;
+    /* 同 id 已在表里就改名，不追加。reload_feature() 会先 init_app_name_table()
+       清空再重建官方名字，自定义特征每次保存都要重放一遍；若这里只追加，
+       表被填满（MAX_SUPPORT_APP_NUM）后新名字全部被丢弃，应用名变空白。 */
+    for (i = 0; i < g_app_count; i++) {
+        if (app_name_table[i].id != id)
+            continue;
+        strncpy(app_name_table[i].name, name, sizeof(app_name_table[i].name) - 1);
+        app_name_table[i].name[sizeof(app_name_table[i].name) - 1] = '\0';
+        return 0;
+    }
+    if (g_app_count >= MAX_SUPPORT_APP_NUM)
         return -1;
     app_name_table[g_app_count].id = id;
     strncpy(app_name_table[g_app_count].name, name,

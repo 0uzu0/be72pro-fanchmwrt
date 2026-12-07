@@ -1002,6 +1002,11 @@ struct json_object *fwx_api_set_custom_feature(struct json_object *req_obj)
         config_free(&submitted);
         return error_response("custom feature file was saved but reload failed", 1);
     }
+    /* reload_feature() 内部先 init_app_name_table() 把名称表清空重建（只有官方
+       名字），自定义 App 的名字要在这里补回去，否则保存成功后应用名立刻变空白，
+       直到 fwxd 重启才恢复。失败不影响保存结果，但要让用户知道。 */
+    if (fwx_custom_feature_add_app_names() < 0)
+        LOG_WARN("custom feature saved but app name table not refreshed\n");
     response = fwx_gen_api_response_data(API_CODE_SUCCESS, config_to_data(&submitted));
     config_free(&submitted);
     return response;

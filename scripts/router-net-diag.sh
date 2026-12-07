@@ -31,11 +31,20 @@ printf "  DNS 解析 baidu.com   "
 if nslookup baidu.com >/dev/null 2>&1; then echo "通"; else echo "失败"; fi
 
 sec "2. MTU / MSS（大包能不能过）"
+# busybox 的 ping 不一定支持 -M do（禁止分片）。不支持时若照样加参数，
+# 命令直接报错退出 → 100/1400/1500 全被判「不通」，把正常 MTU 误诊成故障。
+# 所以先探测一次（对 127.0.0.1 发包，能返回就说明选项被接受）。
+PING_DF=""
+if ping -c 1 -W 1 -M do 127.0.0.1 >/dev/null 2>&1; then
+	PING_DF="-M do"
+else
+	echo "  （本机 ping 不支持 -M do，无法禁止分片：下面的 1500 字节结果不可信）"
+fi
 echo "  小包 100 字节、大包 1400、超 MTU 1500（应失败）"
 for sz in 100 1400 1500; do
 	printf "  ping -s %-5s " "$sz"
 	# -M do 禁止分片；1472+28=1500 超过 1492 就一定失败
-	if ping -c 1 -W 2 -M do -s $sz 223.5.5.5 >/dev/null 2>&1; then echo "通"; else echo "不通"; fi
+	if ping -c 1 -W 2 $PING_DF -s $sz 223.5.5.5 >/dev/null 2>&1; then echo "通"; else echo "不通"; fi
 done
 echo "  若 100/1400 通、1500 不通 → 正常（MTU 1492）"
 echo "  若 1400 不通 → MTU/MSS 或 NAT 有问题"
