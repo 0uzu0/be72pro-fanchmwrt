@@ -68,7 +68,7 @@ onMounted(uciGet)
 			<div class="sub-text" style="margin:0">{{ i.d }}</div>
 		</div>
 	</div>
-	<div class="ds-card" style="margin-top:13px">
+	<div class="ds-card">
 		<h3>当前生效情况</h3>
 		<div class="kv"><span>内核加速位图</span>
 			<span v-if="ids < 0">读取失败（内核模块未加载？）</span>

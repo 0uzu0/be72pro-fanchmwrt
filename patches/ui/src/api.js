@@ -147,8 +147,6 @@ export const api = {
 	customFeatures: () => fwx('get_custom_feature'),
 	customClasses: () => fwx('get_custom_feature_class_list'),
 	customSave: (app_list) => fwx('set_custom_feature', { app_list }),
-	firewall: () => fwx('get_firewall'),
-	setFirewall: (basic) => fwx('set_firewall', { action: 'set_basic', basic }),
 	system: () => fwx('get_system_base_info'),
 }
 

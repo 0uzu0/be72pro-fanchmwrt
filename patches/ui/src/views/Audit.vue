@@ -65,8 +65,9 @@ const evName = (r) => {
 }
 const recApps = (r) => {
 	const a = r.recent_apps || r.apps || r.app_names
-	if (Array.isArray(a)) return a.join('、')
-	return a || '--'
+	if (!a) return '--'
+	if (Array.isArray(a)) return a.map(x => (x && typeof x === 'object') ? (x.name || x.app_name || x.app || '') : x).filter(Boolean).join('、') || '--'
+	return a
 }
 
 onMounted(() => { loadCfg(); loadRecs() })

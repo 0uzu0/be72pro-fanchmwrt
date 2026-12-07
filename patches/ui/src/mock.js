@@ -8,7 +8,7 @@ const DASH = {
 		flow: { today_up: 324841472, today_down: 9843812352 }
 	},
 	network_status: {
-		wan: { ip: '116.147.108.213', dns: ['223.5.5.5', '119.29.29.29'] },
+		wan: { ip: '116.147.108.213', mask: '255.255.255.0', gateway: '116.147.108.1', dns: ['223.5.5.5', '119.29.29.29'] },
 		internet: 1, work_mode: 0,
 		port_status: [
 			{ name: 'lan1', up: 1, speed: 1000, role: 'lan' },
@@ -26,7 +26,12 @@ const DASH = {
 			{ id: 2033, name: '抖音', domain: 'aweme.snssdk.com', mac: '2a:9c:99:aa:fd:18' },
 			{ id: 2040, name: '王者荣耀', domain: 'game.qq.com', mac: '2a:9c:99:aa:fd:18' }
 		]
-	}
+	},
+	active_host: { total: 3, list: [
+		{ mac: '3e:8c:9e:71:f8:ce', name: '我的手机', hostname: 'vivo-X100-Pro', nickname: '我的手机', url: 'https://www.bilibili.com/video/BV1xx', host: 'www.bilibili.com', app_proto: 2001, timestamp: 1765080000 },
+		{ mac: 'a8:5e:45:9b:7d:6b', name: '书房 PC', hostname: 'DESKTOP-7K2M', nickname: '书房 PC', url: 'https://www.qq.com/', host: 'www.qq.com', app_proto: 2005, timestamp: 1765079900 },
+		{ mac: '2a:9c:99:aa:fd:18', name: '孩子 iPad', hostname: '', nickname: '孩子 iPad', url: 'https://aweme.snssdk.com/feed', host: 'aweme.snssdk.com', app_proto: 2033, timestamp: 1765079800 }
+	] }
 }
 const USERS = {
 	list: [
@@ -64,15 +69,24 @@ const CUSTOM_CLASSES = { class_list: [ { class_id: 1, class_name: '游戏' }, { 
 const CUSTOM = { app_list: [
 	{ appid: 9001, class_id: 1, name: '内网监控', features: [ { protocol: 'tcp', dest_port: '8000-9000', domain: '', uri: '', payload: [ { position: 0, value: '16 03 01' } ] } ] }
 ] }
-const FIREWALL = { basic: { syn_flood: 1, fullcone: 0, input: 'ACCEPT', output: 'ACCEPT', forward: 'ACCEPT' } }
 const MF_WHITE = { list: [ { mac: 'd8:3a:dd:0e:7f:b4', hostname: 'raspberrypi' } ] }
 const MF_RULES = { list: [ { id: 1, name: '限制孩子 iPad', mode: 2, user_mac: '2a:9c:99:aa:fd:18', time_mode: 3, flow_limit: 10, time_limit: 0, enabled: 1 } ] }
 const RECORDS = { total_num: 2, total_page: 1, page: 1, page_size: 15, list: [
 	{ time_str: '2026-12-07 09:30:00', action: 1, mac: '3e:8c:9e:71:f8:ce', nickname: '我的手机', hostname: 'vivo-X100-Pro', up_bytes: 0, down_bytes: 0, online_duration: 0, active_duration: 0, recent_apps: [] },
 	{ time_str: '2026-12-07 08:12:00', action: 0, mac: '3e:8c:9e:71:f8:ce', nickname: '我的手机', hostname: 'vivo-X100-Pro', up_bytes: 324841472, down_bytes: 9843812352, online_duration: 4320, active_duration: 3100, recent_apps: [{ name: '哔哩哔哩' }, { name: '微信' }] },
 ] }
-const TRAFFIC = { days: [ { date: '2026-12-01', total_up_bytes: 1024000000, total_down_bytes: 9048000000 }, { date: '2026-12-02', total_up_bytes: 980000000, total_down_bytes: 8120000000 } ], hourly: [ { h: 0, down: 100000000 }, { h: 1, down: 200000000 } ] }
-const USER_DAILY = { category_seconds: { game: 3600, video: 1800 }, top_apps: [ { name: '王者荣耀', seconds: 3600 } ] }
+const TRAFFIC = {
+	days: 1, start_date: '2026-12-07', end_date: '2026-12-07',
+	total_up_bytes: 324841472, total_down_bytes: 9843812352, total_bytes: 10168653824,
+	list: [ { date: '2026-12-07', date_str: '2026-12-07', up_bytes: 324841472, down_bytes: 9843812352, total_bytes: 10168653824, is_today: 1 } ],
+	hourly_traffic: [ { hour: 8, traffic: { up_bytes: 12000000, down_bytes: 220000000, total_bytes: 232000000 } }, { hour: 9, traffic: { up_bytes: 18000000, down_bytes: 360000000, total_bytes: 378000000 } }, { hour: 10, traffic: { up_bytes: 24000000, down_bytes: 480000000, total_bytes: 504000000 } }, { hour: 11, traffic: { up_bytes: 30000000, down_bytes: 620000000, total_bytes: 650000000 } }, { hour: 12, traffic: { up_bytes: 26000000, down_bytes: 540000000, total_bytes: 566000000 } } ]
+}
+const USER_DAILY = { list: Array.from({ length: 30 }, (_, i) => ({
+	up_bytes: 324841472 - i * 1000000, down_bytes: 9843812352 - i * 20000000,
+	active_seconds: 10800, online_seconds: 14400,
+	category_seconds: { game: 3600, video: 1800, chat: 900, shopping: 300, music: 600 },
+	top_apps: [ { appid: 2040, name: '王者荣耀', seconds: 3600 }, { appid: 2001, name: '哔哩哔哩', seconds: 1800 } ]
+})) }
 
 const MAP = {
 	get_dashboard_common: DASH,
@@ -87,7 +101,6 @@ const MAP = {
 	class_list: CLASSES,
 	get_custom_feature: CUSTOM,
 	get_custom_feature_class_list: CUSTOM_CLASSES,
-	get_firewall: FIREWALL,
 	get_mac_filter_whitelist: MF_WHITE,
 	get_mac_filter_rules: MF_RULES,
 	get_user_records: RECORDS,

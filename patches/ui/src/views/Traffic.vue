@@ -100,7 +100,7 @@ onUnmounted(() => clearInterval(timer))
 			<div class="chart-legend">
 				<span><i style="background:#0a7cff"></i>上行</span>
 				<span><i style="background:#2f9e44"></i>下行</span>
-				<span class="sub-text">数据源 get_history_traffic_stats.hourly_traffic</span>
+				<span class="sub-text">数据源：get_history_traffic_stats.hourly_traffic</span>
 			</div>
 		</div>
 	</template>

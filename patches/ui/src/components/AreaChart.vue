@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 
 const p = defineProps({
 	points: { type: Array, default: () => [] },   // [{ label, up, down }]
@@ -7,7 +7,22 @@ const p = defineProps({
 	unit: { type: String, default: '' },
 })
 
-const W = 620, PADL = 40, PADB = 20, PADT = 10, PADR = 8
+// viewBox width follows the real rendered width so 1 unit = 1px on both axes;
+// without this, preserveAspectRatio stretch distorts text and slopes.
+const svgEl = ref(null)
+const W = ref(620)
+let ro
+onMounted(() => {
+	if (!svgEl.value || typeof ResizeObserver === 'undefined') return
+	ro = new ResizeObserver(entries => {
+		const w = Math.round(entries[0].contentRect.width)
+		if (w > 0) W.value = w
+	})
+	ro.observe(svgEl.value)
+})
+onBeforeUnmount(() => { if (ro) ro.disconnect() })
+
+const PADL = 40, PADB = 20, PADT = 10, PADR = 8
 const H = computed(() => p.height)
 const n = computed(() => p.points.length)
 const maxV = computed(() => {
@@ -15,7 +30,7 @@ const maxV = computed(() => {
 	for (const pt of p.points) m = Math.max(m, Number(pt.up) || 0, Number(pt.down) || 0)
 	return m > 0 ? m : 1
 })
-const x = i => PADL + (W - PADL - PADR) * (n.value <= 1 ? 0.5 : i / (n.value - 1))
+const x = i => PADL + (W.value - PADL - PADR) * (n.value <= 1 ? 0.5 : i / (n.value - 1))
 const y = v => PADT + (H.value - PADT - PADB) * (1 - (Number(v) || 0) / maxV.value)
 const line = key => p.points.map((pt, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(pt[key]).toFixed(1)}`).join(' ')
 const area = key => (n.value ? `${line(key)} L${x(n.value - 1).toFixed(1)},${(H.value - PADB).toFixed(1)} L${x(0).toFixed(1)},${(H.value - PADB).toFixed(1)} Z` : '')
@@ -35,7 +50,7 @@ const fmt = v => {
 </script>
 
 <template>
-	<svg class="area-chart" :viewBox="`0 0 ${W} ${H}`" :style="{ height: height + 'px' }" preserveAspectRatio="none" role="img">
+	<svg ref="svgEl" class="area-chart" :viewBox="`0 0 ${W} ${H}`" :style="{ height: height + 'px' }" preserveAspectRatio="none" role="img">
 		<defs>
 			<linearGradient :id="uid + 'u'" x1="0" y1="0" x2="0" y2="1">
 				<stop offset="0%" stop-color="var(--accent)" stop-opacity=".35" />

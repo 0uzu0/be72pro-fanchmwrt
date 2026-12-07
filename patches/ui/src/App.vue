@@ -55,16 +55,20 @@ window.addEventListener('hashchange', () => { cur.value = (location.hash || '#da
 
 <template>
 	<div class="fwx-ui">
-		<div class="ui-topbar">
-			<span class="ui-brand">◉ 智能路由控制台</span>
-			<a class="ui-advanced" href="/cgi-bin/luci/admin/status/overview" @click.prevent="goAdvanced">高级模式 →</a>
-			<button class="ui-theme" type="button" @click="applyTheme(!dark)" :title="dark ? '切换到白天模式' : '切换到夜晚模式'">
-				{{ dark ? '☀' : '☾' }} {{ dark ? '白天' : '夜晚' }}
-			</button>
-		</div>
-		<div class="ui-tabs">
-			<a v-for="n in NAV" :key="n.id" :href="'#' + n.id" :class="{ on: cur === n.id }">{{ n.name }}</a>
-		</div>
-		<component :is="view" />
+		<aside class="ui-sidebar">
+			<div class="ui-brand">◉ 智能路由控制台</div>
+			<nav class="ui-nav" aria-label="页面导航">
+				<a v-for="n in NAV" :key="n.id" :href="'#' + n.id" :class="{ on: cur === n.id }">{{ n.name }}</a>
+			</nav>
+			<div class="ui-side-foot">
+				<a class="ui-advanced" href="/cgi-bin/luci/admin/status/overview" @click.prevent="goAdvanced" title="切换到高级模式">高级模式</a>
+				<button class="ui-theme" type="button" @click="applyTheme(!dark)" :title="dark ? '切换到白天模式' : '切换到夜晚模式'">
+					{{ dark ? '☀' : '☾' }}
+				</button>
+			</div>
+		</aside>
+		<main class="ui-content">
+			<component :is="view" />
+		</main>
 	</div>
 </template>

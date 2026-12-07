@@ -71,11 +71,11 @@ async function load() {
 	} catch (e) { err.value = '加载失败：' + e.message }
 }
 
-// 应用时长分布：fwxd 没有 per-app 分类接口，用今日流量 Top5 终端的 30 天汇总里的
-// category_seconds 聚合（真实数据、抽样口径，页面上写明）。
+// 应用时长分布：取今日流量 Top8 终端，逐个拉其 30 天汇总的 category_seconds 聚合。
+// 后端只有按终端 MAC 的分类时长接口，没有全站汇总，故用 Top8 作为统计口径。
 const CAT_NAME = { game: '游戏', video: '视频', chat: '聊天', shopping: '购物', music: '音乐' }
 async function loadCats() {
-	const top = topUsers.value.slice(0, 5).filter((u) => u.mac)
+	const top = topUsers.value.slice(0, 8).filter((u) => u.mac)
 	if (!top.length) { cats.value = []; return }
 	const sum = {}
 	await Promise.all(top.map(async (u) => {
@@ -145,9 +145,9 @@ onUnmounted(() => { clearInterval(timer); clearInterval(catTimer) })
 		</div>
 		<div class="ds-card">
 			<h3>系统信息</h3>
-			<div class="mini-kv"><span>设备型号</span><b>{{ d?.model || '--' }}</b></div>
-			<div class="mini-kv"><span>固件版本</span><b>{{ d?.fwx_version || '--' }}</b></div>
-			<div class="mini-kv"><span>内核版本</span><b>{{ d?.kernel_version || '--' }}</b></div>
+			<div class="mini-kv"><span>设备型号</span><b>{{ ss.model || '--' }}</b></div>
+			<div class="mini-kv"><span>固件版本</span><b>{{ ss.fwx_version || '--' }}</b></div>
+			<div class="mini-kv"><span>内核版本</span><b>{{ ss.kernel_version || '--' }}</b></div>
 			<div class="mini-kv"><span>运行时间</span><b>{{ fmtUp(ss.uptime) }}</b></div>
 			<div class="mini-kv"><span>工作模式</span><b>{{ Number(ns.work_mode) === 1 ? '旁路' : '网关' }}</b></div>
 		</div>
@@ -184,7 +184,7 @@ onUnmounted(() => { clearInterval(timer); clearInterval(catTimer) })
 			<h3>APP使用时长分布</h3>
 			<Donut v-if="catItems.length" :items="catItems" />
 			<div v-else class="empty">暂无分类时长数据（需终端有 APP 统计记录）</div>
-			<div class="hint">fwxd 无全站 per-app 接口，此处为今日流量 Top5 终端的分类时长汇总</div>
+			<div class="hint">统计口径：今日流量 Top8 终端的应用使用时长汇总</div>
 		</div>
 		<div class="ds-card">
 			<h3>网络</h3>
@@ -192,7 +192,7 @@ onUnmounted(() => { clearInterval(timer); clearInterval(catTimer) })
 			<div class="mini-kv"><span>网关</span><b>{{ ns.wan?.gateway || '--' }}</b></div>
 			<div class="mini-kv"><span>DNS</span><b>{{ (ns.wan?.dns || []).join(' / ') || '--' }}</b></div>
 			<div class="mini-kv"><span>联网</span>
-				<b :class="online ? 'dot-ok' : 'dot-bad'">{{ online ? '正常' : '断开' }}</b></div>
+				<b :class="online ? 'net-ok' : 'net-bad'">{{ online ? '正常' : '断开' }}</b></div>
 			<div class="port-tags">
 				<span v-for="p in ports" :key="p.name || p.port" class="tag" :class="p.carrier ? 'ok' : ''">
 					{{ p.name || p.port }}{{ p.speed ? ' ' + p.speed : '' }}
