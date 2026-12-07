@@ -90,9 +90,17 @@ export const api = {
 	rename: (mac, nickname) => fwx('set_nickname', { mac, nickname }),
 	dailyTopUsers: () => fwx('get_daily_top_users'),
 	session: () => fwx('get_history_session'),
+	// 终端上下线记录（审计页真正的记录源；get_history_session 只返回连接数数组）
+	userRecords: (p) => fwx('get_user_records', p || {}),
+	// 记录基础设置：五个可写字段（base_data_path 后端忽略，属兼容占位）
+	cleanRecords: () => fwx('record_action', { action: 'clean_all_data' }),
+	// 流量统计：days 天历史 + 今日逐小时（hourly_traffic），比本机 localStorage 快照可靠
+	trafficStats: (days) => fwx('get_history_traffic_stats', { days: days || 1 }),
+	// 终端 30 天汇总：category_seconds（分类时长）+ top_apps（应用时长）
+	userDaily: (mac) => fwx('get_user_daily_summary', { mac }),
 	recordBase: () => fwx('get_record_base'),
 	setRecordBase: (d) => fwx('set_record_base', d),
-	whitelist: () => fwx('get_record_whitelist'),
+	whitelist: (p) => fwx('get_record_whitelist', p || {}),
 	addWhitelist: (mac) => fwx('add_record_whitelist', { mac_list: [mac] }),
 	delWhitelist: (mac) => fwx('del_record_whitelist', { mac }),
 	blacklist: () => fwx('get_mac_blacklist'),
@@ -102,18 +110,45 @@ export const api = {
 	// 旧写法发 {app_id, action}，而 appfilter.lua 要求 name/mode/time_rules/app_ids 四者齐全，
 	// 缺一项就回 {code:1,message:"Missing required fields"} —— 界面提示成功、规则一条没建。
 	// mode：1=所有用户，2=单用户（带 user_mac/user_name）；时间窗留空 = 全天生效。
-	addAppRule: (app) => {
-		const id = parseInt(app && app.id, 10)
-		if (!id || id <= 0) throw new Error('应用缺少有效 id，无法建规则')
-		const name = '拒绝 ' + ((app && app.name) || ('app' + id))
+	addAppRule: (rule) => {
+		const r = rule || {}
+		const name = r.name || ('拒绝 ' + (r.app_name || ('app' + r.app_id)))
+		let appIds = r.app_ids
+		if (!appIds || !appIds.length) {
+			const id = parseInt(r.id || r.app_id, 10)
+			if (!id || id <= 0) throw new Error('应用缺少有效 id，无法建规则')
+			appIds = compressAppIds([id])
+		}
 		return fwx('add_filter_rule', {
-			name, mode: 1, user_mac: '', user_name: '',
-			time_rules: [], app_ids: compressAppIds([id]),
-			enabled: 1, filter_quic: 0,
+			name, mode: Number(r.mode) || 1,
+			user_mac: r.user_mac || '', user_name: r.user_name || '',
+			time_rules: r.time_rules || [], app_ids: appIds,
+			enabled: r.enabled == null ? 1 : Number(r.enabled),
+			filter_quic: r.filter_quic ? 1 : 0,
 		})
 	},
+	updateAppRule: (rule) => fwx('update_filter_rule', {
+		id: rule.id, name: rule.name, mode: Number(rule.mode) || 1,
+		user_mac: rule.user_mac || '', user_name: rule.user_name || '',
+		time_rules: rule.time_rules || [], app_ids: rule.app_ids || [],
+		enabled: Number(rule.enabled) || 0, filter_quic: Number(rule.filter_quic) || 0,
+	}),
+	delAppRule: (id) => fwx('delete_filter_rule', { id: Number(id) }),
+	featureClassList: () => fwx('class_list'),
 	macRules: () => fwx('get_mac_filter_rules'),
+	macRuleAdd: (rule) => fwx('add_mac_filter_rule', rule),
+	macRuleUpdate: (rule) => fwx('update_mac_filter_rule', rule),
+	macRuleDel: (id) => fwx('delete_mac_filter_rule', { id: Number(id) }),
+	macRuleStatus: () => fwx('get_mf_status'),
+	macWhitelist: () => fwx('get_mac_filter_whitelist'),
+	addMacWhitelist: (mac) => fwx('add_mac_filter_whitelist', { mac_list: [mac] }),
+	delMacWhitelist: (mac) => fwx('del_mac_filter_whitelist', { mac }),
 	feature: () => fwx('get_feature_info'),
+	customFeatures: () => fwx('get_custom_feature'),
+	customClasses: () => fwx('get_custom_feature_class_list'),
+	customSave: (app_list) => fwx('set_custom_feature', { app_list }),
+	firewall: () => fwx('get_firewall'),
+	setFirewall: (basic) => fwx('set_firewall', { action: 'set_basic', basic }),
 	system: () => fwx('get_system_base_info'),
 }
 
