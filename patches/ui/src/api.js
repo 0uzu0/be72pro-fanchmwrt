@@ -43,6 +43,28 @@ export async function call(object, method, params) {
 	return body || {}
 }
 
+// ---------------------------------------------------------------- uci 小工具
+// rpcd 的 uci get 在段不存在时回 ubus 4（NOT_FOUND），被上面的 call() 折成 {}；
+// 段存在时一定带 values 表（rpcd uci.c: rpc_uci_dump_section(ptr.s, "values", -1)）。
+// 所以「有没有 values」是唯一可靠的段存在判据。
+export async function uciHas(config, section) {
+	const r = await call('uci', 'get', { config, section })
+	return !!(r && r.values && typeof r.values === 'object')
+}
+
+// ubus 的 uci set 不会自动建段：段不存在时 rpc_uci_set 里 merge 全部失败、
+// 直接返回 NOT_FOUND，整次写入被丢弃；而 4 又被 call() 当空结果吞掉 ——
+// 页面于是提示「已保存」，实际一个字都没写进 /etc/config。
+// 写之前必须先 uci add 建一次命名段（带 name 才是 `config accel 'accel'`）。
+export async function uciSetValues(config, section, type, values) {
+	if (!(await uciHas(config, section))) {
+		await call('uci', 'add', { config, type, name: section })
+		await call('uci', 'commit', { config })
+	}
+	await call('uci', 'set', { config, section, values })
+	await call('uci', 'commit', { config })
+}
+
 const fwx = (apiName, data) => call('fwx', 'common', { api: apiName, data: data || {} })
 
 // app_ids 必须压缩成 "7" / "3-9" 这种字符串数组（与 appfilter.lua 的 compressAppIds 同算法）

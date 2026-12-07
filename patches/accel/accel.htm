@@ -1,0 +1,101 @@
+<%#
+ 网络加速（高级模式的原生页面）
+ controller `patches/accel/fwx_accel.lua` 里注册了 template("fwx_accel/accel")，
+ 但仓库里一直没有这个模板文件 —— 高级模式点「网络加速」直接 404。
+ 这里补上：只用 LuCI 原生 cbi 样式，不套 Vue、不套设计令牌，切到高级模式后观感不变。
+ 注意：lint_all 会把每个 <% %> 块单独当 Lua 编译，所以不能跨块写 if/for。
+-%>
+<%+header%>
+<%
+	local uci_mod = require "luci.model.uci"
+	local uci = uci_mod.cursor()
+	local function on(name)
+		return tonumber(uci:get("fwx", "accel", name) or 0) or 0
+	end
+	-- 内核位图条数 = rule_manager 真正同步进去的 app_id 数
+	local ids = 0
+	local fh = io.open("/proc/sys/fwx/accel_ids", "r")
+	if fh then
+		local s = fh:read("*a") or ""
+		fh:close()
+		for _ in s:gmatch("%d+") do ids = ids + 1 end
+	end
+	local audit = tonumber(uci:get("fwx", "record", "enable") or 0) or 0
+	local items = {
+		{ k = "game",     n = "游戏加速", d = "FPS/MOBA 类应用优先转发，降低延迟" },
+		{ k = "video",    n = "视频加速", d = "在线视频 / 直播优先转发" },
+		{ k = "download", n = "下载加速", d = "大文件下载走加速通道" },
+		{ k = "office",   n = "办公加速", d = "网页 / 工具 / 金融类应用优先" },
+	}
+	local rows = {}
+	for _, it in ipairs(items) do
+		rows[#rows + 1] = string.format(
+			'<div class="cbi-value">'
+			.. '<label class="cbi-value-title" for="accel-%s">%s</label>'
+			.. '<div class="cbi-value-field">'
+			.. '<input type="checkbox" id="accel-%s" data-k="%s"%s>'
+			.. '<div class="cbi-value-description">%s</div>'
+			.. '</div></div>',
+			it.k, it.n, it.k, it.k, on(it.k) == 1 and ' checked="checked"' or '', it.d)
+	end
+	local bitmap = (ids > 0) and (tostring(ids) .. " 个应用") or "0 个应用（等待 rule_manager 同步，或内核模块未加载）"
+	local audit_txt = (audit == 1) and "开启中（硬件加速钩子已让位）" or "关闭（硬件加速钩子生效）"
+	local save_url = luci.dispatcher.build_url("admin", "fwx_accel", "set")
+%>
+<h2 name="content">网络加速</h2>
+<div class="cbi-map">
+	<div class="cbi-section">
+		<h3>加速类别</h3>
+		<div class="cbi-section-node">
+			<%=table.concat(rows)%>
+			<div class="cbi-page-actions">
+				<button class="cbi-button cbi-button-apply" id="accel-save">保存并应用</button>
+			</div>
+		</div>
+	</div>
+	<div class="cbi-section">
+		<h3>当前生效情况</h3>
+		<div class="cbi-section-node">
+			<div class="cbi-value">
+				<label class="cbi-value-title">内核加速位图</label>
+				<div class="cbi-value-field"><%=bitmap%></div>
+			</div>
+			<div class="cbi-value">
+				<label class="cbi-value-title">审计记录</label>
+				<div class="cbi-value-field"><%=audit_txt%></div>
+			</div>
+			<div class="cbi-value">
+				<div class="cbi-value-field">
+					<div class="cbi-value-description">
+						开关只写 uci，内核位图由 rule_manager 每 10 秒同步一次，刚改完可能还是旧值。
+						注意优先级：已加速类别里的应用，其流量在内核钩子里直接放行，不再进入审计记录，
+						也不受应用过滤与 MAC 黑名单限制。要拦某个应用，先关掉它所属的加速类别。
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+<script type="text/javascript">
+	document.getElementById('accel-save').addEventListener('click', function () {
+		var body = [];
+		document.querySelectorAll('input[data-k]').forEach(function (el) {
+			body.push(el.getAttribute('data-k') + '=' + (el.checked ? '1' : '0'));
+		});
+		fetch('<%=save_url%>', {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: body.join('&')
+		}).then(function (r) {
+			if (!r.ok) throw new Error('HTTP ' + r.status);
+			return r.json();
+		}).then(function (j) {
+			if (j && j.code !== 2000) throw new Error((j && j.message) || ('code=' + (j && j.code)));
+			location.reload();
+		}).catch(function (e) {
+			alert('保存失败：' + e.message);
+		});
+	});
+</script>
+<%+footer%>

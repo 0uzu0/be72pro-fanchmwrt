@@ -1,9 +1,11 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { call } from '../api.js'
+import { call, uciSetValues } from '../api.js'
 
 const on = ref({ game: false, video: false, download: false, office: false })
 const err = ref(''), msg = ref('')
+// -1 = 读不到（内核模块没加载 / rpcd file 无权限），0 = 位图为空
+const ids = ref(-1), audit = ref(false)
 const ITEMS = [
 	{ k: 'game', n: '游戏加速', d: '降低游戏延迟（FPS/MOBA 类应用走独立队列）' },
 	{ k: 'video', n: '视频加速', d: '视频流优先转发（在线视频/直播）' },
@@ -17,14 +19,40 @@ async function uciGet() {
 		const v = (r && r.values) || {}
 		ITEMS.forEach(i => { on.value[i.k] = String(v[i.k]) === '1' })
 	} catch (e) { /* 段不存在时用默认全关 */ }
+	audit.value = await readAudit()
+	ids.value = await readIds()
 }
-async function toggle(k, val) {
+
+// /proc/sys/fwx/accel_ids 是 rule_manager 每 10 秒同步的产物，读它才知道「真的生效了没」
+async function readIds() {
 	try {
-		await call('uci', 'set', { config: 'fwx', section: 'accel', values: { [k]: val ? '1' : '0' } })
-		await call('uci', 'commit', { config: 'fwx' })
-		msg.value = '已保存，rule_manager 10 秒内同步到内核'
+		const r = await call('file', 'read', { path: '/proc/sys/fwx/accel_ids' })
+		if (!r || !r.data) return -1
+		const txt = atob(r.data)
+		return (txt.match(/\d+/g) || []).length
+	} catch (e) { return -1 }
+}
+
+async function readAudit() {
+	try {
+		const r = await call('uci', 'get', { config: 'fwx', section: 'record' })
+		return String((r && r.values && r.values.enable) || '') === '1'
+	} catch (e) { return false }
+}
+
+async function toggle(k, val) {
+	err.value = ''
+	try {
+		// 设备上 /etc/config/fwx 里通常没有 accel 段，而 ubus uci set 不会自动建段，
+		// 直接 set 会静默丢写、页面还提示「已保存」——所以走 uciSetValues 先建段。
+		await uciSetValues('fwx', 'accel', 'accel', { [k]: val ? '1' : '0' })
+		msg.value = '已保存，10 秒内同步到内核'
 		setTimeout(() => { msg.value = '' }, 4000)
-	} catch (e) { err.value = '保存失败：' + e.message }
+		ids.value = await readIds()
+	} catch (e) {
+		err.value = '保存失败：' + e.message
+		on.value[k] = !val
+	}
 }
 onMounted(uciGet)
 </script>
@@ -41,10 +69,16 @@ onMounted(uciGet)
 		</div>
 	</div>
 	<div class="ds-card" style="margin-top:13px">
-		<h3>与审计的联动</h3>
+		<h3>当前生效情况</h3>
+		<div class="kv"><span>内核加速位图</span>
+			<span v-if="ids < 0">读取失败（内核模块未加载？）</span>
+			<span v-else>{{ ids }} 个应用</span></div>
+		<div class="kv"><span>审计记录</span>
+			<span>{{ audit ? '开启中（硬件加速钩子已让位）' : '关闭（硬件加速钩子生效）' }}</span></div>
 		<div class="hint" style="margin:0">
-			审计开启时，内核硬件加速钩子自动让位（统计准确、过滤生效），加速位图仍然有效；
-			审计关闭后钩子恢复，硬件满速转发，加速效果更明显。两者互不冲突。
+			开关只写 uci，内核位图由 rule_manager 每 10 秒同步一次，刚改完可能还是旧值。
+			注意优先级：已加速类别里的应用，其流量在内核钩子里直接放行，不再进入审计记录，
+			也不受应用过滤与 MAC 黑名单限制。要拦某个应用，先关掉它所属的加速类别。
 		</div>
 	</div>
 </template>

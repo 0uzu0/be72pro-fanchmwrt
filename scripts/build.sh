@@ -179,7 +179,12 @@ echo "  已放入 nft-fullcone（fw4 的 FullCone 表达式内核模块）"
 mkdir -p "$RJ/package/luci-app-fwx-system/luasrc/controller"
 cp -f "$ROOT/patches/accel/fwx_accel.lua" \
 	"$RJ/package/luci-app-fwx-system/luasrc/controller/fwx_accel.lua"
-echo "  加速 controller 已并入 system 包"
+# 页面模板必须一起装：controller 里 template("fwx_accel/accel") 找不到文件时，
+# 高级模式点「网络加速」直接 404（以前就缺这个文件）。
+mkdir -p "$RJ/package/luci-app-fwx-system/luasrc/view/fwx_accel"
+cp -f "$ROOT/patches/accel/accel.htm" \
+	"$RJ/package/luci-app-fwx-system/luasrc/view/fwx_accel/accel.htm"
+echo "  加速 controller + 原生页面已并入 system 包"
 
 # 2a-3b. Vue 前端（简易模式全部页面）：产物 + 壳 + entry
 if [ -d "$ROOT/patches/ui/dist" ]; then
