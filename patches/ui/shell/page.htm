@@ -11,7 +11,8 @@
 </head>
 <body style="margin:0">
 <script>
-	window.__FWX = { sid: '<%=luci.dispatcher.context.authsession or ""%>' };
+	// 用 serialize_json 而不是手工拼引号：sid 里若有 ' 或 \ 会截断脚本、整页白屏
+	window.__FWX = { sid: <%=luci.util.serialize_json(luci.dispatcher.context.authsession or "")%> };
 </script>
 <div id="fwx-app"></div>
 <link rel="stylesheet" href="/luci-static/fwx-ui/assets/app.css">

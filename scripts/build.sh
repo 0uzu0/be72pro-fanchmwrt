@@ -5,8 +5,11 @@
 # 环境变量：
 #   WORKDIR      构建工作目录（默认 $PWD/work）
 #   WITH_KMOD    1 = 编译 fwx.ko（默认），0 = 只出 UI+后端（保证能出固件）
-#   STYLE_CARDS  1 = 把标准页对齐 fwx 规范（默认 1）；0 = 保持主题原样
-#   STYLE_FWX    1 = fwx 页面改用主题变量（默认 0，保持官方硬编码色 = 1:1）
+#   STYLE_CARDS  1 = 把标准页对齐 fwx 规范；0 = 保持主题原样（默认 0）
+#   STYLE_FWX    1 = fwx 页面改用主题变量（默认 1，跟随昼夜切换）；
+#                0 = 保持官方硬编码色（1:1 还原设计稿，但没有暗色）
+#   ALL_KMODS    1 = 编译树里全部内核模块（默认），0 = 只编必要的（显著加快）
+#   SKIP_LINT    1 = 跳过第 0 步门禁（不建议：门禁只花几秒，能省掉 80 分钟白跑）
 #   JOBS         并行数（默认 nproc）
 #
 set -euo pipefail
@@ -53,7 +56,37 @@ PKG="$WORKDIR/fanchmwrt-packages"
 log() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 warn() { printf '\n\033[1;33m[WARN] %s\033[0m\n' "$*"; }
 
+# 补丁/接口类步骤失败时的统一处理。
+# 默认中止：半成品固件与好固件外观完全一致，功能缺失只有上机才发现
+# （历史事故：accel_opt 没进包、白名单过滤没插上、防火墙 api 没注册）。
+# 确需带伤出包：ALLOW_PATCH_MISS=1，此时降级为警告并在末尾汇总。
+PATCH_MISSES=()
+patch_fail() {
+	if [ "${ALLOW_PATCH_MISS:-0}" = "1" ]; then
+		PATCH_MISSES+=("$1")
+		warn "$1（ALLOW_PATCH_MISS=1，继续；末尾会汇总）"
+	else
+		printf '\n\033[1;31m[FATAL] %s\033[0m\n' "$1" >&2
+		printf '        固件会缺功能却与正常包无异；确需忽略请设 ALLOW_PATCH_MISS=1\n' >&2
+		exit 1
+	fi
+}
+
 mkdir -p "$WORKDIR"
+
+# ---------------------------------------------------------------- 0. 门禁
+# 全仓库静态检查（Python / shell / Lua / Vue / dist 指纹 / 菜单一致性）。
+# 秒级完成，拦住两类必然后悔的事：
+#   ① 语法错要到 80 分钟编译末尾才暴露；
+#   ② 改了 patches/ui/src 却忘了重建 dist —— 出厂的仍是旧界面，且没有任何提示。
+# 跳过：SKIP_LINT=1（不建议；CI 里永远是 0）。
+if [ "${SKIP_LINT:-0}" = "1" ]; then
+	echo "  [skip] 静态门禁（SKIP_LINT=1）"
+else
+	log "0/8 静态门禁"
+	python3 "$ROOT/scripts/lint_all.py" || {
+		printf '\n\033[1;31m[FATAL] 静态门禁未通过 —— 逐条见上方\033[0m\n'; exit 1; }
+fi
 
 # ---------------------------------------------------------------- 1. 源码
 log "1/8 取源码（全部 pin 到 commit）"
@@ -103,7 +136,7 @@ echo "  已放入 2 个驱动包（gsw / dsa），并移除树内重复的 rtl83
 
 # ---------------------------------------------------------------- 2. 搬包
 log "2/8 搬 fwx 包进源码树"
-# 界面：17 个。
+# 界面：14 个（与下面 APPS 逐项对应；增删包请同步本行注释）。
 # 不装 wireless —— 按 fanchmwrt 自家无线 schema 写，本机是 mt_wifi7 私有驱动（mt7992），
 # 配置项对不上，装了也只会写出一堆驱动不认的项。
 # 装 network / system / firewall —— 已逐个核实它们只写标准 uci
@@ -143,6 +176,7 @@ cp -r "$ROOT/patches/fullconenat-nft/." "$RJ/package/kernel/fullconenat-nft/"
 echo "  已放入 nft-fullcone（fw4 的 FullCone 表达式内核模块）"
 
 # 2a-3. 加速 controller 并入 system 包（entry 注册 + 告警端点；页面由 Vue 接管）
+mkdir -p "$RJ/package/luci-app-fwx-system/luasrc/controller"
 cp -f "$ROOT/patches/accel/fwx_accel.lua" \
 	"$RJ/package/luci-app-fwx-system/luasrc/controller/fwx_accel.lua"
 echo "  加速 controller 已并入 system 包"
@@ -157,8 +191,6 @@ if [ -d "$ROOT/patches/ui/dist" ]; then
 	mkdir -p "$UI_PKG/luasrc/controller"
 	cp -f "$ROOT/patches/ui/shell/fwx_ui.lua" "$UI_PKG/luasrc/controller/fwx_ui.lua"
 # 旧仪表盘入口 alias 到新控制台（消除二次跳转）
-cp -f "$ROOT/patches/ui/shell/fwx_dashboard.lua" 	"$RJ/package/luci-app-fwx-dashboard/luasrc/controller/fwx_dashboard.lua"
-# 旧仪表盘入口 alias 到新控制台（消除二次跳转）
 cp -f "$ROOT/patches/ui/shell/fwx_dashboard.lua" \
 	"$RJ/package/luci-app-fwx-dashboard/luasrc/controller/fwx_dashboard.lua"
 	echo "  Vue 前端已并入（$(du -sk "$UI_PKG/htdocs/luci-static/fwx-ui" | cut -f1)KB）"
@@ -166,6 +198,18 @@ else
 	echo "  [x] 缺少 patches/ui/dist（先 cd patches/ui && npm i && npm run build）"
 	exit 1
 fi
+
+# 2a-4. 告警脚本 + cron 注册
+#   以前 patches/alert/fwx-alert.sh 没有任何安装点：install.sh 里
+#   `if [ -f /usr/bin/fwx-alert ]` 永远是假分支，docs 和 LuCI 页面却都宣称告警可用。
+#   装进 system 包（root/ 目录会被 luci.mk 的 `cp -pR root/* $(1)/` 原样带进 ipk）。
+ALERT_PKG="$RJ/package/luci-app-fwx-system"
+mkdir -p "$ALERT_PKG/root/usr/bin" "$ALERT_PKG/root/etc/uci-defaults"
+cp -f "$ROOT/patches/alert/fwx-alert.sh" "$ALERT_PKG/root/usr/bin/fwx-alert"
+cp -f "$ROOT/patches/alert/95-fwx-alert" "$ALERT_PKG/root/etc/uci-defaults/95-fwx-alert"
+# 显式给执行位：Windows 上 checkout 出来的文件没有 +x，而 ipk 里必须是 0755
+chmod 0755 "$ALERT_PKG/root/usr/bin/fwx-alert" "$ALERT_PKG/root/etc/uci-defaults/95-fwx-alert"
+echo "  告警脚本已装入 /usr/bin/fwx-alert（cron 由 uci-defaults 注册）"
 
 # 2a-3b2. 主题菜单 JS（模式切换分段胶囊 + 简易模式单入口白名单；样式已内嵌）
 cp -f "$ROOT/patches/ui/shell/menu-fanchmwrt.js" \
@@ -216,12 +260,12 @@ PYMENU
 #       get/set_init_status   —— 仪表板首次引导浮层
 #     只往分派表插 4 行 + 拷 3 个新源文件，不碰任何既有函数体。
 python3 "$ROOT/scripts/patch_fwxd_ext.py" "$RJ" \
-	|| warn "fwxd 扩展接口未插入 —— 防火墙页会打开但保存无响应"
+	|| patch_fail "fwxd 扩展接口未插入（防火墙/引导/历史流量/白名单等页面会静默失效）"
 
 # 界面包与 fwxd 是两套仓库，靠 ubus {"api":"..."} 对接；取错版本会「页面能打开、
 # 数据是空的、保存没反应」。这一步在编译前 2 分钟内把版本错配暴露出来。
-python3 "$ROOT/scripts/check_api.py" "$RJ" \
-	|| warn "界面包与 fwxd 接口对不上 —— 相关页面可能空白（见上表）"
+python3 "$ROOT/scripts/check_api.py" "$RJ" "$ROOT/patches/ui/src/api.js" \
+	|| patch_fail "界面包与 fwxd 接口对不上 —— 对应页面会静默空白（见上表）"
 
 # 2c. 扩展源码机械审查（本机无交叉编译器时的替代手段）
 #     专查会被 -Werror 判死、但肉眼很难看出来的三类问题：
@@ -278,13 +322,13 @@ cd "$RJ"
 
 # 3.1 fwx 侧：拉黑即清 PPE 表项 + init 守卫（与内核无关，总是尝试）
 python3 "$ROOT/scripts/patch_kernel_extras.py" --fwx "$RJ" \
-	|| warn "fwx 侧改动未全部插入 —— 只影响「拉黑后立即断开」与降级版的 init 行为"
+	|| patch_fail "fwx 侧改动未全部插入（拉黑不断开、降级 init 行为不对）"
 
 if [ "$WITH_KMOD" = "1" ]; then
 	# 3.2 hnat 侧：被 DPI 判死的流不进 PPE
 	#     若失败只是失去该优化，不影响编译（hnat 保持原样）
 	python3 "$ROOT/scripts/patch_kernel_extras.py" --hnat "$RJ" \
-		|| warn "hnat 补丁未应用 —— 被拦连接可能仍会被硬件加速"
+		|| patch_fail "hnat 补丁未应用 —— 被 DPI 判死的流仍会被 PPE 硬件加速（统计虚高）"
 
 	# 3.3 内核：只用上游 24.10.4 的 980
 	#     980 = struct nf_fwx_data（host 是指针）+ nf_conn 成员 + 分配时逐字段置零

@@ -19,6 +19,15 @@ return baseclass.extend({
 		window.addEventListener('resize', L.bind(this.handleResize, this));
 	},
 	
+	/* 窄屏点菜单项后收起抽屉。原来调用的是不存在的 hideMobileMenu()，
+	   两个调用点都会抛 ReferenceError（菜单不收起，控制台报错）。 */
+	closeMobileMenu() {
+		document.querySelectorAll('.mobile-menu, .sidebar-nav, .fwx-menu-drawer')
+			.forEach(function (el) { el.classList.remove('open', 'show'); });
+		const mask = document.querySelector('.menu-mask, .mobile-menu-mask, .fwx-menu-mask');
+		if (mask) mask.style.display = 'none';
+	},
+
 	isMobileDevice() {
 		const userAgent = navigator.userAgent || navigator.vendor || window.opera;
 		const mobileRegex = /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini/i;
@@ -573,7 +582,7 @@ return baseclass.extend({
 						e.stopPropagation();
 	
 						if (!this.isWideScreen()) {
-							this.hideMobileMenu();
+							this.closeMobileMenu();
 						}
 					}.bind(this));
 				}
@@ -586,7 +595,7 @@ return baseclass.extend({
 					menuLink.addEventListener('click', function(e) {
 
 						if (!this.isWideScreen()) {
-							this.hideMobileMenu();
+							this.closeMobileMenu();
 						}
 					}.bind(this));
 				}

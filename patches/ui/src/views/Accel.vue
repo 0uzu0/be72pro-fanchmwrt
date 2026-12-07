@@ -18,9 +18,9 @@ async function uciGet() {
 		ITEMS.forEach(i => { on.value[i.k] = String(v[i.k]) === '1' })
 	} catch (e) { /* 段不存在时用默认全关 */ }
 }
-async function toggle(k) {
+async function toggle(k, val) {
 	try {
-		await call('uci', 'set', { config: 'fwx', section: 'accel', values: { [k]: on.value[k] ? '1' : '0' } })
+		await call('uci', 'set', { config: 'fwx', section: 'accel', values: { [k]: val ? '1' : '0' } })
 		await call('uci', 'commit', { config: 'fwx' })
 		msg.value = '已保存，rule_manager 10 秒内同步到内核'
 		setTimeout(() => { msg.value = '' }, 4000)
@@ -35,7 +35,7 @@ onMounted(uciGet)
 	<div class="ds-grid g4">
 		<div v-for="i in ITEMS" :key="i.k" class="ds-card">
 			<h3>{{ i.n }} <label class="switch" style="margin-left:auto">
-				<input type="checkbox" v-model="on[i.k]" @change="toggle(i.k)"><span class="sl"></span>
+				<input type="checkbox" v-model="on[i.k]" @change="toggle(i.k, $event.target.checked)"><span class="sl"></span>
 			</label></h3>
 			<div class="sub-text" style="margin:0">{{ i.d }}</div>
 		</div>

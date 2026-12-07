@@ -1,0 +1,16 @@
+#!/bin/sh
+# 首次启动（或每次升级后）把告警轮询挂进 cron。
+# 脚本本身会在 uci fwx.alert.enable=0 时立刻退出，所以 cron 条目常驻没有副作用；
+# 反过来，等用户打开开关再注册 cron 会漏掉「开关打开后 5 分钟内就该告警」的预期。
+[ -x /usr/bin/fwx-alert ] || exit 0
+
+CRON=/etc/crontabs/root
+mkdir -p /etc/crontabs
+[ -f "$CRON" ] || : > "$CRON"
+
+if ! grep -qF '/usr/bin/fwx-alert' "$CRON"; then
+	echo '*/5 * * * * /usr/bin/fwx-alert' >> "$CRON"
+	/etc/init.d/cron reload 2>/dev/null || /etc/init.d/cron restart 2>/dev/null
+fi
+
+exit 0

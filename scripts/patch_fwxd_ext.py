@@ -157,7 +157,7 @@ def miss(msg):
     没进包、rule_manager 多余 end 等）。默认改为构建失败（FWX_ALLOW_MISS=1
     可临时放宽）。"""
     MISSES.append(str(msg))
-    miss("" + str(msg))
+    print("  [x] " + str(msg))
 
 
 def die(msg):

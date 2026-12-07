@@ -1,16 +1,26 @@
 name: UI quick release
 
-# 只改前端（Vue/主题/壳/controller）时触发：
-# 1. 本地构建 Vue 产物
-# 2. 下载上一个完整 Release 的整合包（固件/内核/后端不变）
-# 3. 替换包内的前端文件，重新打包发布
-# 全程 ~2 分钟，无需编译固件
+# 只改前端（Vue 产物 / 薄壳 / 菜单 JS）时的快速发布：不编译固件，约 2 分钟。
+#
+# 流程：构建 dist → 门禁 → 取上一个完整 Release 的整合包 → scripts/ui_repack.sh
+#       （换静态前端 + 薄壳 + 菜单，重算 sha256sums，递增 build 号）→ 发布。
+#
+# 注意：重打包逻辑全部在 scripts/ui_repack.sh 里，本地可复现（脚本有 --help 注释）。
+# 以前这段逻辑内联在本文件里，且写错了三处致命的地方（找错包、重封 ipk 丢文件、
+# 不更新 sha256sums/manifest），导致这个 workflow 从来没成功发布过一次。
 on:
   push:
     branches: [main]
     paths:
       - 'patches/ui/**'
-      - 'patches/theme/**'
+      - 'patches/alert/**'
+      - '.github/workflows/build-ui.yml'
+  workflow_dispatch:
+    inputs:
+      base_tag:
+        description: '作为基础的 Release tag（留空=最新）'
+        required: false
+        default: ''
 
 concurrency:
   group: be72-fwx-ui-${{ github.ref }}
@@ -21,103 +31,135 @@ permissions:
 
 jobs:
   ui-release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Setup node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: patches/ui/package-lock.json
 
       - name: Build UI
+        working-directory: patches/ui
         run: |
-          cd patches/ui
-          npm ci || npm install --no-audit --no-fund
+          set -euo pipefail
+          npm ci --no-audit --no-fund
           npm run build
-          echo "UI 构建完成：$(du -sk dist | cut -f1)KB"
+          echo "dist = $(du -sk dist | cut -f1)KB"
 
-      - name: Find latest full release
-        id: prev
+      # dist 是入仓产物（build.sh 直接取用，不跑 npm），所以必须与 src 同步。
+      # 这里硬失败而不是警告：不同步意味着「仓库里的界面」和「发布出去的界面」不是同一个东西。
+      - name: 校验 dist 与 src 同步
         run: |
-          # 取「最新创建」的 release（不用 /latest，它会被 prerelease 干扰）
-          REL=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            "https://api.github.com/repos/${{ github.repository }}/releases?per_page=1" | \
-            python3 -c "import json,sys; r=json.load(sys.stdin)[0]; print(r['tag_name'])")
-          echo "基于: $REL"
-          echo "tag=$REL" >> $GITHUB_OUTPUT
-          # 该 release 的整合包 URL
-          URL=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            "https://api.github.com/repos/${{ github.repository }}/releases/tags/$REL" | \
-            python3 -c "import json,sys; r=json.load(sys.stdin); [print(a['browser_download_url']) for a in r['assets'] if a['name'].endswith('.tar.gz') and 'fwx-pkg' in a['name']]" | head -1)
-          [ -n "$URL" ] || { echo "!! 上一个 release 没有整合包，无法做 UI-only 发布"; exit 1; }
-          echo "url=$URL" >> $GITHUB_OUTPUT
-
-      - name: Download & repack
-        run: |
-          set -e
-          cd /tmp
-          wget -q -O base.tgz "${{ steps.prev.outputs.url }}"
-          rm -rf pkg && tar xzf base.tgz
-          PKGDIR=$(ls -d be72pro-fwx-pkg-*/)
-          echo "基础包: $PKGDIR"
-          # 用新前端替换包内文件
-          NEWUI=/tmp/newui
-          mkdir -p "$NEWUI"
-          cp -r "$GITHUB_WORKSPACE/patches/ui/dist" "$NEWUI/"
-          cp -f "$GITHUB_WORKSPACE/patches/ui/shell/page.htm" "$NEWUI/usr/lib/lua/luci/view/fwx_ui/page.htm"
-          cp -f "$GITHUB_WORKSPACE/patches/ui/shell/fwx_ui.lua" "$NEWUI/usr/lib/lua/luci/controller/fwx_ui.lua"
-          cp -f "$GITHUB_WORKSPACE/patches/ui/shell/menu-fanchmwrt.js" \
-            "$NEWUI/usr/lib/lua/luci/controller/menu-fanchmwrt.js"
-          # 按包内实际结构放到位
-          cd "$PKGDIR"
-          # 1) 顶层 www（若有）
-          [ -d www/luci-static/fwx-ui ] && rm -rf www/luci-static/fwx-ui && cp -r "$NEWUI/dist" www/luci-static/fwx-ui
-          # 2) ipk 里通常不带静态前端（前端是 luci-app-fwx-resources / 或直接 www）——
-          #    整合包的 www 由 install.sh 铺设，替换 ipk 内的 resources 包更可靠
-          RES=$(find . -name "luci-app-fwx-resources_*.ipk" | head -1)
-          if [ -n "$RES" ]; then
-            mkdir -p res && cd res && ar x "../$RES" 2>/dev/null || tar xzf "../$RES"
-            # data.tar.gz -> www
-            tar xzf data.tar.gz 2>/dev/null || true
-            find . -path "*luci-static/fwx-ui*" -type f -delete
-            rm -rf ./www/luci-static/fwx-ui
-            cp -r "$NEWUI/dist" ./www/luci-static/fwx-ui
-            tar czf data.tar.gz www 2>/dev/null || tar czf data.tar.gz ./www
-            # 重新封 ipk
-            echo "2.0" > debian-binary
-            ar r "../$RES" debian-binary control.tar.gz data.tar.gz 2>/dev/null || \
-              tar czf "../$RES" debian-binary control.tar.gz data.tar.gz
-            cd ..
+          set -euo pipefail
+          if [ -n "$(git status --porcelain -- patches/ui/dist)" ]; then
+            echo "::error::patches/ui/dist 与 src 不一致（有人在本地改了 src 但没提交 dist）"
+            git status --porcelain -- patches/ui/dist
+            echo "修复：cd patches/ui && npm run build && git add dist && git commit"
+            exit 1
           fi
-          echo "前端已替换"
+          echo "dist 已同步"
 
-      - name: Repack bundle
+      - name: Lint
         run: |
-          cd /tmp
-          PKGDIR=$(ls -d be72pro-fwx-pkg-*/)
-          OLD_TAG="${{ steps.prev.outputs.tag }}"
-          # 版本递增（patch +1）
-          NEWV=$(echo "$OLD_TAG" | sed -E 's/v([0-9]+)\.([0-9]+)\.([0-9]+)-b([0-9]+)/\1.\2.\3/')
-          NEWB=$(( $(echo "$OLD_TAG" | sed -E 's/.*-b([0-9]+)/\1/') + 1 ))
-          NEWTAG="v${NEWV}-b${NEWB}"
-          NAME="be72pro-fwx-pkg-${NEWV}-b${NEWB}"
-          cd "$PKGDIR"
-          [ -f ../fwx-update.sh ] && cp ../fwx-update.sh ../fwx-update.sh.bak 2>/dev/null || true
-          tar czf "/tmp/${NAME}.tar.gz" .
-          cd /tmp
-          sha256sum "${NAME}.tar.gz" > "${NAME}.tar.gz.sha256"
-          echo "NAME=$NAME" >> $GITHUB_ENV
-          echo "NEWTAG=$NEWTAG" >> $GITHUB_ENV
+          set -euo pipefail
+          python3 -m pip install --quiet pyyaml
+          python3 scripts/lint_all.py
 
-      - name: Create release
+      - name: 取基础整合包
+        id: base
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ env.NEWTAG }}" \
-            "/tmp/${{ env.NAME }}.tar.gz" "/tmp/${{ env.NAME }}.tar.gz.sha256" \
-            --title "v${{ env.NEWTAG }}" \
-            --notes "UI-only 更新（基于 $(echo "${{ steps.prev.outputs.tag }}" | tr -d 'v') 的固件）：
-          - 前端页面调整，内核/固件无变化
-          - 直接 fwx update 即可" || \
-          gh release upload "${{ env.NEWTAG }}" \
-            "/tmp/${{ env.NAME }}.tar.gz" "/tmp/${{ env.NAME }}.tar.gz.sha256" --clobber
+          set -euo pipefail
+          TAG="${{ github.event.inputs.base_tag }}"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release list --limit 20 --json tagName,isPrerelease \
+                  --jq '[.[] | select(.isPrerelease)][0].tagName')
+          fi
+          [ -n "$TAG" ] && [ "$TAG" != "null" ] || { echo "::error::找不到可用的基础 Release"; exit 1; }
+          echo "基础 Release: $TAG"
+          mkdir -p /tmp/base
+          gh release download "$TAG" --dir /tmp/base --pattern '*fwx-pkg-*.tar.gz'
+          ls -l /tmp/base
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: 重打包
+        id: repack
+        run: |
+          set -euo pipefail
+          cd /tmp/base
+          tar xzf ./*fwx-pkg-*.tar.gz
+          PKG=$(find . -maxdepth 1 -type d -name 'be72pro-fwx-pkg-*' | head -1)
+          [ -n "$PKG" ] || { echo "::error::整合包里没有 be72pro-fwx-pkg-* 目录"; exit 1; }
+          echo "基础包: $PKG"
+          bash "$GITHUB_WORKSPACE/scripts/ui_repack.sh" "$PKG" "$GITHUB_WORKSPACE" \
+            | tee /tmp/repack.log
+          # 脚本最后会打印一行 RESULT name=... version=... build=... path=...
+          LINE=$(grep '^RESULT ' /tmp/repack.log | tail -1)
+          [ -n "$LINE" ] || { echo "::error::ui_repack.sh 没有输出 RESULT 行"; exit 1; }
+          echo "$LINE"
+          for kv in $(echo "$LINE" | sed 's/^RESULT //'); do
+            echo "$kv" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: 校验产物
+        run: |
+          set -euo pipefail
+          TARBALL="${{ steps.repack.outputs.path }}"
+          [ -f "$TARBALL" ] || { echo "::error::没找到产物 $TARBALL"; exit 1; }
+          mkdir -p /tmp/check && tar xzf "$TARBALL" -C /tmp/check
+          cd "/tmp/check/${{ steps.repack.outputs.name }}"
+          # 1) 包内完整性（install.sh 装之前会做同样的事）
+          sha256sum -c sha256sums > /tmp/sums.log 2>&1 || {
+            echo "::error::sha256sums 校验失败"; grep -v ': OK$' /tmp/sums.log | head -20; exit 1; }
+          # 2) 前端确实换进去了：system 包里要有薄壳与 app.js
+          mkdir -p /tmp/ipk && tar xzf ipk/luci-app-fwx-system_*.ipk -C /tmp/ipk
+          tar xzf /tmp/ipk/data.tar.gz -C /tmp/ipk
+          for f in usr/lib/lua/luci/view/fwx_ui/shell.htm \
+                   usr/lib/lua/luci/controller/fwx_ui.lua \
+                   www/luci-static/fwx-ui/assets/app.js \
+                   www/luci-static/fwx-ui/index.html; do
+            [ -s "/tmp/ipk/$f" ] || { echo "::error::system 包内缺 $f"; exit 1; }
+          done
+          # 3) build 号必须比基础包大，否则 fwx update 会认为「已是最新」
+          BASE_BUILD=$(grep -oP '(?<=-b)\d+' <<< "${{ steps.base.outputs.tag }}" | tail -1)
+          NEW_BUILD="${{ steps.repack.outputs.build }}"
+          echo "build: $BASE_BUILD -> $NEW_BUILD"
+          [ "$NEW_BUILD" -gt "$BASE_BUILD" ] || { echo "::error::build 号没有递增"; exit 1; }
+          echo "产物校验通过"
+
+      - name: 发布
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ steps.repack.outputs.version }}-b${{ steps.repack.outputs.build }}
+          PATH_TGZ: ${{ steps.repack.outputs.path }}
+          NAME: ${{ steps.repack.outputs.name }}
+          BASE_TAG: ${{ steps.base.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" "$PATH_TGZ" "$PATH_TGZ.sha256" \
+            --title "v${{ steps.repack.outputs.version }} build ${{ steps.repack.outputs.build }}（UI 更新）" \
+            --prerelease \
+            --notes "只更新前端，固件/内核/后端与 $BASE_TAG 完全一致。
+
+          - 直接执行 \`fwx update\` 即可，不需要重刷固件
+          - 校验：\`sha256sum -c $NAME.tar.gz.sha256\`"
+
+      - name: 保留产物
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-release-${{ steps.repack.outputs.build }}
+          path: |
+            ${{ steps.repack.outputs.path }}
+            ${{ steps.repack.outputs.path }}.sha256
+            /tmp/repack.log
+          if-no-files-found: warn

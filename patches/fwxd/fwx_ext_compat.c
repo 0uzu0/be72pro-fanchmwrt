@@ -217,7 +217,13 @@ struct json_object *fwx_api_get_init_status(struct json_object *req_obj)
     }
     json_object_object_add(data_obj, "init_status",
                            json_object_new_int(fwx_get_init_status()));
-    return fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+    {   /* fwx_gen_api_response_data() 不接管 data_obj 的所有权（同文件 :2074 的写法），
+         * 必须自己 put。这些接口被页面秒级轮询，漏一个引用就能把 fwxd 的 RSS
+         * 一路推高到被 OOM killer 杀掉。 */
+        struct json_object *resp = fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+        json_object_put(data_obj);
+        return resp;
+    }
 }
 
 struct json_object *fwx_api_set_init_status(struct json_object *req_obj)
@@ -246,7 +252,13 @@ struct json_object *fwx_api_set_init_status(struct json_object *req_obj)
 
     json_object_object_add(data_obj, "init_status",
                            json_object_new_int(init_status));
-    return fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+    {   /* fwx_gen_api_response_data() 不接管 data_obj 的所有权（同文件 :2074 的写法），
+         * 必须自己 put。这些接口被页面秒级轮询，漏一个引用就能把 fwxd 的 RSS
+         * 一路推高到被 OOM killer 杀掉。 */
+        struct json_object *resp = fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+        json_object_put(data_obj);
+        return resp;
+    }
 }
 
 /* ---------------------------------------------------------------- 记录白名单 */
@@ -494,7 +506,13 @@ struct json_object *fwx_api_get_record_whitelist(struct json_object *req_obj)
     json_object_object_add(data_obj, "page", json_object_new_int(page));
     json_object_object_add(data_obj, "page_size", json_object_new_int(page_size));
     json_object_object_add(data_obj, "list", list_obj);
-    return fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+    {   /* fwx_gen_api_response_data() 不接管 data_obj 的所有权（同文件 :2074 的写法），
+         * 必须自己 put。这些接口被页面秒级轮询，漏一个引用就能把 fwxd 的 RSS
+         * 一路推高到被 OOM killer 杀掉。 */
+        struct json_object *resp = fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+        json_object_put(data_obj);
+        return resp;
+    }
 }
 
 /*
@@ -802,7 +820,13 @@ struct json_object *fwx_api_get_history_traffic_stats(struct json_object *req_ob
             json_object_object_add(data_obj, "hourly_traffic", hourly);
         }
     }
-    return fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+    {   /* fwx_gen_api_response_data() 不接管 data_obj 的所有权（同文件 :2074 的写法），
+         * 必须自己 put。这些接口被页面秒级轮询，漏一个引用就能把 fwxd 的 RSS
+         * 一路推高到被 OOM killer 杀掉。 */
+        struct json_object *resp = fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+        json_object_put(data_obj);
+        return resp;
+    }
 }
 
 /* ---------------------------------------------------------------- 每日汇总 */
@@ -1146,7 +1170,13 @@ struct json_object *fwx_api_get_user_daily_summary(struct json_object *req_obj)
     json_object_object_add(data_obj, "mac", json_object_new_string(norm));
     json_object_object_add(data_obj, "days", json_object_new_int(EXT_SUMMARY_DAYS));
     json_object_object_add(data_obj, "list", list_array);
-    return fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+    {   /* fwx_gen_api_response_data() 不接管 data_obj 的所有权（同文件 :2074 的写法），
+         * 必须自己 put。这些接口被页面秒级轮询，漏一个引用就能把 fwxd 的 RSS
+         * 一路推高到被 OOM killer 杀掉。 */
+        struct json_object *resp = fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+        json_object_put(data_obj);
+        return resp;
+    }
 }
 
 /* ---------------------------------------------------------------- 家长控制规则 */
@@ -1244,7 +1274,13 @@ struct json_object *fwx_api_get_user_parental_control_rules(struct json_object *
     json_object_object_add(data_obj, "pc_status_key", json_object_new_string(status_key));
 
     json_object_object_add(data_obj, "list", list_obj);
-    return fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+    {   /* fwx_gen_api_response_data() 不接管 data_obj 的所有权（同文件 :2074 的写法），
+         * 必须自己 put。这些接口被页面秒级轮询，漏一个引用就能把 fwxd 的 RSS
+         * 一路推高到被 OOM killer 杀掉。 */
+        struct json_object *resp = fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+        json_object_put(data_obj);
+        return resp;
+    }
 }
 /* ------------------------------------------------------- 设备黑名单（mac-blacklist 页） */
 
@@ -1373,7 +1409,13 @@ struct json_object *fwx_api_get_mac_blacklist(struct json_object *req_obj)
         ext_mbl_append_item(list_obj, macs[i]);
     }
     json_object_object_add(data_obj, "list", list_obj);
-    return fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+    {   /* fwx_gen_api_response_data() 不接管 data_obj 的所有权（同文件 :2074 的写法），
+         * 必须自己 put。这些接口被页面秒级轮询，漏一个引用就能把 fwxd 的 RSS
+         * 一路推高到被 OOM killer 杀掉。 */
+        struct json_object *resp = fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+        json_object_put(data_obj);
+        return resp;
+    }
 }
 
 struct json_object *fwx_api_add_mac_blacklist(struct json_object *req_obj)
@@ -1500,7 +1542,13 @@ struct json_object *fwx_api_get_system_base_info(struct json_object *req_obj)
         return fwx_gen_api_response_data(API_CODE_ERROR, NULL);
     }
     json_object_object_add(data_obj, "user_session_enable", json_object_new_int(0));
-    return fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+    {   /* fwx_gen_api_response_data() 不接管 data_obj 的所有权（同文件 :2074 的写法），
+         * 必须自己 put。这些接口被页面秒级轮询，漏一个引用就能把 fwxd 的 RSS
+         * 一路推高到被 OOM killer 杀掉。 */
+        struct json_object *resp = fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+        json_object_put(data_obj);
+        return resp;
+    }
 }
 
 /* ------------------------------------------------------- 家长控制详情 */
@@ -2019,7 +2067,13 @@ struct json_object *fwx_api_get_parental_control_detail(struct json_object *req_
     json_object_object_add(data_obj, "mf_whitelist", json_object_new_int(mf_whitelist ? 1 : 0));
     json_object_object_add(data_obj, "appfilter_rules", af_rules);
     json_object_object_add(data_obj, "macfilter_rules", mf_rules);
-    return fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+    {   /* fwx_gen_api_response_data() 不接管 data_obj 的所有权（同文件 :2074 的写法），
+         * 必须自己 put。这些接口被页面秒级轮询，漏一个引用就能把 fwxd 的 RSS
+         * 一路推高到被 OOM killer 杀掉。 */
+        struct json_object *resp = fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
+        json_object_put(data_obj);
+        return resp;
+    }
 }
 
 /* ---- be72: 特征库信息（v1.8.0 补函数体：v1.8.0 只加了声明与分派行，

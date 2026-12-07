@@ -92,9 +92,24 @@ if [ -n "${NEW_VER:-}" ] && [ "$NEW_VER" = "$CUR_VER" ] && [ "${NEW_BUILD:-}" = 
 fi
 
 # 版本号倒退保护：远端版本比当前低时提醒（避免误装旧包），--force 可跳过
-if [ -n "${NEW_VER:-}" ] && [ -n "${CUR_VER:-}" ] && [ "$CUR_VER" != "未知" ]; then
-	LOWEST=$(printf '%s\n%s\n' "$NEW_VER" "$CUR_VER" | sort -V | head -1)
-	if [ "$LOWEST" = "$NEW_VER" ] && [ "$NEW_VER" != "$CUR_VER" ]; then
+# 注意：不能用 `sort -V` —— busybox 的 sort 没有 -V，命令失败后 LOWEST 恒为空，
+# 于是这个 if 永不成立、整段保护形同不存在（旧实现就是这样静默失效的）。
+# 这里改成纯 awk 的逐段数值比较：'2.5.9' < '2.5.10'，非数字后缀（如 -rc1）按 0 处理。
+ver_lt() {
+	awk -v a="$1" -v b="$2" 'BEGIN{
+		n = split(a, x, "."); m = split(b, y, ".")
+		k = (n > m ? n : m)
+		for (i = 1; i <= k; i++) {
+			u = (i <= n ? x[i] + 0 : 0)
+			v = (i <= m ? y[i] + 0 : 0)
+			if (u < v) exit 0
+			if (u > v) exit 1
+		}
+		exit 1
+	}'
+}
+if [ -n "${NEW_VER:-}" ] && [ -n "${CUR_VER:-}" ] && [ "$CUR_VER" != "未知" ] && [ "$NEW_VER" != "$CUR_VER" ]; then
+	if ver_lt "$NEW_VER" "$CUR_VER"; then
 		[ -n "${FORCE:-}" ] || die "远端版本 v$NEW_VER 低于当前 v$CUR_VER —— 疑似镜像未同步或版本回退，已中止（确认要装加 --force）"
 		log "！版本回退：v$NEW_VER < v$CUR_VER（--force 已确认）"
 	fi

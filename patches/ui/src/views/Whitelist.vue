@@ -32,7 +32,7 @@ onMounted(load)
 			<thead><tr><th>MAC</th><th>备注</th><th></th></tr></thead>
 			<tbody>
 				<tr v-for="x in list" :key="x.mac || x">
-					<td>{{ x.mac || x }}</td><td>{{ x.note || x.comment || '' }}</td>
+					<td>{{ x.mac || x }}</td><td>{{ x.nickname || x.hostname || '' }}</td>
 					<td><button class="btn sm danger" @click="del(x.mac || x)">移出</button></td>
 				</tr>
 				<tr v-if="!list.length"><td colspan="3" class="empty">白名单为空</td></tr>

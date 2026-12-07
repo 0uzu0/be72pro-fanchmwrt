@@ -46,7 +46,7 @@ fi
 if [ -z "$KREL" ]; then
 	KREL="unknown"
 	echo "[bundle][!] 读不到目标内核版本（内核 release 文件缺失、kmod ipk 也没有）——"
-	echo "[bundle][!] 整合包会跳过内核校验，安装器只能靠 opkg 的依赖检查兜底。"
+	echo "[bundle][!] 这样的包安装器会拒绝安装（需 --force），因为无法确认 fwx.ko 与本机内核匹配。"
 fi
 
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -67,19 +67,26 @@ cp "$(dirname "$0")/router-upgrade.sh" "$ROOT/install.sh"
 cp "$(dirname "$0")/fwx-update.sh" "$ROOT/fwx-update.sh"
 chmod +x "$ROOT/install.sh"
 
-PKG_LIST=$(cd "$ROOT/ipk" && ls *.ipk | sed 's/\.ipk$//' | tr '\n' ',' | sed 's/,$//')
+# 包清单只枚举一次，manifest 的 packages/pkg_list 与 sha256sums 都用这一份。
+# 以前 pkg_list 用 `ls *.ipk`、sha256sums 用 `ipk/*.ipk` 各自枚举，两份信息可能对不上
+# （顺序不同、或 cp 失败留下半个目录时数量不一致），按 manifest 核对时必然误判。
+PKG_FILES=$(cd "$ROOT/ipk" && ls -1 *.ipk | sort)
+PKG_COUNT=$(printf '%s\n' "$PKG_FILES" | grep -c '\.ipk$')
+PKG_LIST=$(printf '%s\n' "$PKG_FILES" | sed 's/\.ipk$//' | paste -sd, -)
 cat > "$ROOT/manifest" <<EOF
 bundle_format=1
 version=$VER
 build=$BUILD
 commit=$COMMIT
 kernel=$KREL
-packages=${#IPKS[@]}
+packages=$PKG_COUNT
 built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 pkg_list=$PKG_LIST
 EOF
 
 # 校验和按“包内相对路径”生成，安装器 cd 到包根目录后 -c 校验
+# （用 glob 而不是 xargs：msys 的 sha256sum 经 xargs 会输出 `*文件名` 二进制标记，
+#  glob 展开时是标准的两个空格，与历史包保持同一格式）
 ( cd "$ROOT" && sha256sum ipk/*.ipk > sha256sums )
 
 TGZ="$OUTDIR/$NAME.tar.gz"

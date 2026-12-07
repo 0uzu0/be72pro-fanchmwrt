@@ -2,7 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { api } from '../api.js'
 
-const cfg = ref(null), err = ref(''), msg = ref('')
+const cfg = ref({}), err = ref(''), msg = ref('')
 async function load() {
 	try { cfg.value = await api.recordBase(); err.value = '' } catch (e) { err.value = '加载失败：' + e.message }
 }

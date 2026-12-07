@@ -44,6 +44,12 @@ onMounted(() => {
 		applyTheme(luciDark || sysDark)
 	}
 })
+function goAdvanced() {
+	// LuCI 菜单按 localStorage['luci-menu-category'] 过滤（basic/advanced），
+	// 不写这一行，跳到高级模式后菜单仍只剩简易项，看起来像「高级模式没生效」。
+	try { localStorage.setItem('luci-menu-category', 'advanced') } catch (e) { /* 隐私模式忽略 */ }
+	location.href = '/cgi-bin/luci/admin/status/overview'
+}
 window.addEventListener('hashchange', () => { cur.value = (location.hash || '#dashboard').slice(1) })
 </script>
 
@@ -51,12 +57,7 @@ window.addEventListener('hashchange', () => { cur.value = (location.hash || '#da
 	<div class="fwx-ui">
 		<div class="ui-topbar">
 			<span class="ui-brand">◉ 智能路由控制台</span>
-			<a class="ui-advanced" href="/cgi-bin/luci/admin/status/overview">高级模式 →</a>
-			<button class="ui-theme" type="button" @click="applyTheme(!dark)" :title="dark ? '切换到白天模式' : '切换到夜晚模式'">
-				{{ dark ? '☀' : '☾' }} {{ dark ? '白天' : '夜晚' }}
-			</button>
-		</div>
-		<div class="ui-bar">
+			<a class="ui-advanced" href="/cgi-bin/luci/admin/status/overview" @click.prevent="goAdvanced">高级模式 →</a>
 			<button class="ui-theme" type="button" @click="applyTheme(!dark)" :title="dark ? '切换到白天模式' : '切换到夜晚模式'">
 				{{ dark ? '☀' : '☾' }} {{ dark ? '白天' : '夜晚' }}
 			</button>

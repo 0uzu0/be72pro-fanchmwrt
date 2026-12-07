@@ -1,7 +1,15 @@
 // ubus JSON-RPC 直连：完全绕开 LuCI controller / CBI / XHR
-// session 来自 LuCI 的 luci.js（window.L.env.sessionid）
+// session 来自 page.htm 注入的 window.__FWX.sid（薄壳里没有 window.L，别指望它）
 const SID = () => (window.__FWX && window.__FWX.sid) ||
 	(window.L && window.L.env && window.L.env.sessionid) || ''
+
+// ubus 返回码（libubus.h），4/5 是「没有数据」，属正常空列表，不当错误抛
+const UBUS_MSG = {
+	1: '无效命令', 2: '参数错误', 3: '方法不存在', 4: '未找到',
+	5: '无数据', 6: '权限不足', 7: '超时', 8: '不支持', 9: '未知错误', 10: '连接失败'
+}
+// fwxd 的统一信封：{"code":2000,"data":{...}}，2000 = API_CODE_SUCCESS
+const API_CODE_SUCCESS = 2000
 
 export async function call(object, method, params) {
 	const r = await fetch('/ubus', {
@@ -13,13 +21,46 @@ export async function call(object, method, params) {
 			params: [SID(), object, { method, params: params || {} }]
 		})
 	})
+	if (r.status === 403) throw new Error('会话已失效，请刷新页面重新登录')
 	if (!r.ok) throw new Error('HTTP ' + r.status)
 	const j = await r.json()
-	if (!j.result) throw new Error(j.error && j.error.message || 'ubus error')
-	return j.result[1] || {}
+	if (j.error) throw new Error(j.error.message || ('ubus 错误 ' + j.error.code))
+	if (!Array.isArray(j.result)) throw new Error('ubus 响应格式异常（' + object + '.' + method + '）')
+
+	const st = Number(j.result[0])
+	if (st === 4 || st === 5) return {}          // 未找到 / 无数据 → 空结果
+	if (st !== 0) throw new Error('ubus ' + st + ' ' + (UBUS_MSG[st] || '') +
+		'（' + object + '.' + method + '）')
+
+	const body = j.result[1]
+	// 旧写法直接 return j.result[1]，于是视图拿到的是 {code,data} 信封而不是数据本身，
+	// 所有字段都读成 undefined —— 全站显示 0/空白，而且 code!=2000 的失败也被吞掉。
+	if (body && typeof body === 'object' && !Array.isArray(body) && 'code' in body) {
+		if (Number(body.code) !== API_CODE_SUCCESS)
+			throw new Error('接口 ' + method + ' 返回 code=' + body.code)
+		return body.data == null ? {} : body.data
+	}
+	return body || {}
 }
 
 const fwx = (apiName, data) => call('fwx', 'common', { api: apiName, data: data || {} })
+
+// app_ids 必须压缩成 "7" / "3-9" 这种字符串数组（与 appfilter.lua 的 compressAppIds 同算法）
+export const compressAppIds = (ids) => {
+	const arr = Array.from(new Set((ids || []).map((v) => parseInt(v, 10))
+		.filter((v) => !isNaN(v) && v > 0))).sort((a, b) => a - b)
+	if (!arr.length) return []
+	const out = []
+	let start = arr[0], prev = arr[0]
+	for (let i = 1; i < arr.length; i++) {
+		const cur = arr[i]
+		if (cur === prev + 1) { prev = cur; continue }
+		out.push(start === prev ? String(start) : start + '-' + prev)
+		start = prev = cur
+	}
+	out.push(start === prev ? String(start) : start + '-' + prev)
+	return out
+}
 
 export const api = {
 	dashboard: () => fwx('get_dashboard_common'),
@@ -30,13 +71,25 @@ export const api = {
 	recordBase: () => fwx('get_record_base'),
 	setRecordBase: (d) => fwx('set_record_base', d),
 	whitelist: () => fwx('get_record_whitelist'),
-	addWhitelist: (mac) => fwx('add_record_whitelist', { mac }),
+	addWhitelist: (mac) => fwx('add_record_whitelist', { mac_list: [mac] }),
 	delWhitelist: (mac) => fwx('del_record_whitelist', { mac }),
 	blacklist: () => fwx('get_mac_blacklist'),
-	addBlacklist: (mac) => fwx('add_mac_blacklist', { mac }),
+	addBlacklist: (mac) => fwx('add_mac_blacklist', { mac_list: [mac] }),
 	delBlacklist: (mac) => fwx('del_mac_blacklist', { mac }),
 	appRules: () => fwx('get_filter_rules'),
-	addAppRule: (app_id, action) => fwx('add_filter_rule', { app_id, action: action == null ? 0 : action }),
+	// 旧写法发 {app_id, action}，而 appfilter.lua 要求 name/mode/time_rules/app_ids 四者齐全，
+	// 缺一项就回 {code:1,message:"Missing required fields"} —— 界面提示成功、规则一条没建。
+	// mode：1=所有用户，2=单用户（带 user_mac/user_name）；时间窗留空 = 全天生效。
+	addAppRule: (app) => {
+		const id = parseInt(app && app.id, 10)
+		if (!id || id <= 0) throw new Error('应用缺少有效 id，无法建规则')
+		const name = '拒绝 ' + ((app && app.name) || ('app' + id))
+		return fwx('add_filter_rule', {
+			name, mode: 1, user_mac: '', user_name: '',
+			time_rules: [], app_ids: compressAppIds([id]),
+			enabled: 1, filter_quic: 0,
+		})
+	},
 	macRules: () => fwx('get_mac_filter_rules'),
 	feature: () => fwx('get_feature_info'),
 	system: () => fwx('get_system_base_info'),

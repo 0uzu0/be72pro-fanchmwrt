@@ -18,7 +18,10 @@
       （例：macfilter/user.htm 里确实调 4 个 *_user 接口，但控制器只注册了
         rules / whitelist / advance，那个视图根本进不去）。
 
-用法：  python3 check_api.py <源码树根>
+用法：  python3 check_api.py <源码树根> [ui_api.js]
+        第二个参数（可选）是 Vue 简易模式的 api 定义文件，
+        patches/ui/src/api.js —— 那里的 api 名不出现在任何 LuCI 控制器里，
+        不单独比一次就永远查不到。
 返回：  0 = 全部命中；1 = 有缺失（调用方决定是告警还是失败）
 """
 
@@ -43,6 +46,8 @@ FUNC_RE = re.compile(r'function\s+([A-Za-z0-9_]+)\s*\(')
 # entry({...}, cbi("macfilter/rules") ...) / template("fwx_network/lan") / call("fn")
 TARGET_RE = re.compile(r'(?:cbi|template)\(\s*"([A-Za-z0-9_/]+)"')
 CALL_RE = re.compile(r'call\(\s*"([A-Za-z0-9_]+)"')
+# Vue 侧：api.js 里每个接口都长成 fwx('get_xxx', {...})
+UI_API_RE = re.compile(r"\bfwx\(\s*['\"]([A-Za-z0-9_]+)['\"]")
 TOKEN_RE = re.compile(r'([a-z][a-z0-9_]{3,})')
 
 
@@ -171,6 +176,22 @@ def main():
         if idle:
             print("        [i] %d 个接口只在未被注册的视图里出现（不算缺失）：%s"
                   % (len(idle), ", ".join(idle[:5]) + (" ..." if len(idle) > 5 else "")))
+
+    if len(sys.argv) > 2:
+        ui = sys.argv[2]
+        if os.path.isfile(ui):
+            names = set(UI_API_RE.findall(read(ui)))
+            if names:
+                lack = sorted(names - provided)
+                if lack:
+                    total_missing += len(lack)
+                    print("    [x] %-32s 缺 %2d: %s"
+                          % ("fwx-ui(api.js)", len(lack), ", ".join(lack)))
+                else:
+                    print("    [v] %-32s %d 个接口全部命中"
+                          % ("fwx-ui(api.js)", len(names)))
+        else:
+            print("  [!] 找不到 %s，跳过 Vue 接口自检" % ui)
 
     if total_missing:
         print("  !! 共 %d 个接口对不上：对应页面/区块会取不到数据（不是打不开）。" % total_missing)

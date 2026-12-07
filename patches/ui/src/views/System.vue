@@ -1,8 +1,8 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { api, call, fmtUp } from '../api.js'
+import { api, fmtUp } from '../api.js'
 
-const s = ref(null), feat = ref(null), theme = ref('0'), err = ref(''), msg = ref('')
+const s = ref(null), feat = ref(null), err = ref('')
 onMounted(async () => {
 	try {
 		const [c, f] = await Promise.all([api.dashboard(), api.feature()])
@@ -10,18 +10,10 @@ onMounted(async () => {
 		feat.value = f
 	} catch (e) { err.value = '加载失败：' + e.message }
 })
-async function saveTheme() {
-	try {
-		await call('uci', 'set', { config: 'fwx', section: 'global', values: { theme_mode: theme.value } })
-		await call('uci', 'commit', { config: 'fwx' })
-		msg.value = '已保存（刷新页面生效）'
-	} catch (e) { err.value = '保存失败：' + e.message }
-}
 </script>
 
 <template>
 	<div v-if="err" class="err">{{ err }}</div>
-	<div v-if="msg" class="tag ok" style="margin-bottom:10px">{{ msg }}</div>
 	<div class="ds-col2">
 		<div class="ds-card">
 			<h3>系统信息</h3>

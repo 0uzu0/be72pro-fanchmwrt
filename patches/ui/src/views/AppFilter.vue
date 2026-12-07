@@ -19,7 +19,7 @@ async function load() {
 }
 async function block(a) {
 	try {
-		await api.addAppRule(a.id, 0)
+		await api.addAppRule(a)
 		msg.value = '已对「' + a.name + '」下拒绝规则'
 		await load()
 	} catch (e) { err.value = '操作失败：' + e.message }

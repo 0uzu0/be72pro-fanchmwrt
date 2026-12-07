@@ -20,12 +20,17 @@ on:
         default: 'yes'
   push:
     branches: [main]
+    # 只改这些路径不会触发全量构建（80 分钟）。
+    # 注意 scripts/** 与 patches/fwxd/** 必须留在触发范围内 —— 它们直接进固件。
+    # 改 CI 自身也不触发：要验证 workflow 请用上面的 Run workflow 手动跑。
     paths-ignore:
       - 'docs/**'
       - '**.md'
       - 'patches/ui/**'
       - 'patches/theme/**'
-      - 'patches/alert/**' 
+      - 'patches/alert/**'
+      - 'audit/**'
+      - '.github/**'
 
 permissions:
   contents: write

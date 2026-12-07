@@ -4,9 +4,14 @@
 module("luci.controller.fwx_accel", package.seeall)
 
 function index()
+	-- 告警推送配置（/usr/bin/fwx-alert 读 uci fwx.alert）
+	-- 这两条必须在任何 return 之前注册：以前它们写在
+	-- `if not access("/etc/config/fwx")` 分支里，而正常设备上 /etc/config/fwx 一定存在，
+	-- 于是两个 entry 从来没注册过，系统页一调就是 404（页面显示「保存成功」纯属假象）。
+	entry({"admin", "fwx", "get_alert_cfg"}, call("get_alert_cfg"), nil).leaf = true
+	entry({"admin", "fwx", "set_alert_cfg"}, call("set_alert_cfg"), nil).leaf = true
+
 	if not nixio.fs.access("/etc/config/fwx") then
-	entry({"admin", "fwx", "get_alert_cfg"}, function() get_alert_cfg() end).leaf = true
-	entry({"admin", "fwx", "set_alert_cfg"}, function() set_alert_cfg() end).leaf = true
 		return
 	end
 	-- 统一 UI（v2.1.0）：页面提升为顶级菜单节点（原注册在 admin/fwx 匿名 API
@@ -46,7 +51,9 @@ end
 local function audit_enabled()
 	local uci = require "luci.model.uci"
 	local x = uci.cursor()
-	return tonumber(x:get("fwx", "record", "enable") or 0) or 0
+	local v = tonumber(x:get("fwx", "record", "enable") or 0) or 0
+	x:close()
+	return v
 end
 
 local function accel_state()
@@ -55,7 +62,7 @@ local function accel_state()
 	local function on(name)
 		return tonumber(x:get("fwx", "accel", name) or 0) or 0
 	end
-	return {
+	local r = {
 		game = on("game"),
 		video = on("video"),
 		download = on("download"),
@@ -64,6 +71,8 @@ local function accel_state()
 		accel_ids = accel_id_count(),
 		audit = audit_enabled()
 	}
+	x:close()
+	return r
 end
 
 function api_status()
@@ -91,6 +100,7 @@ function api_set()
 	x:set("fwx", "accel", "office", tostring(v("office")))
 	x:save("fwx")
 	x:commit("fwx")
+	x:close()
 
 	-- rule_manager 每 10 秒把开启类别的 app_id 同步到 /proc/sys/fwx/accel_ids
 	luci.http.write(json.stringify({ code = 2000, data = accel_state() }))
@@ -98,24 +108,34 @@ end
 
 -- ===== 告警推送配置（uci fwx.alert；设备侧 /usr/bin/fwx-alert 读取） =====
 function get_alert_cfg()
-	local uci = require "luci.model.uci".cursor()
+	local uci = require "luci.model.uci"
+	local x = uci.cursor()
+	local enable = tonumber(x:get("fwx", "alert", "enable") or 0) or 0
+	local url = x:get("fwx", "alert", "url") or ""
+	x:close()
 	luci.http.prepare_content("application/json")
 	luci.http.write_json({
 		code = 2000,
-		data = {
-			enable = tonumber(uci:get("fwx", "alert", "enable") or 0),
-			url = uci:get("fwx", "alert", "url") or ""
-		}
+		data = { enable = enable, url = url }
 	})
 end
 
 function set_alert_cfg()
-	local uci = require "luci.model.uci".cursor()
+	local uci = require "luci.model.uci"
+	local x = uci.cursor()
 	local enable = luci.http.formvalue("enable")
 	local url = luci.http.formvalue("url") or ""
-	uci:set("fwx", "alert", "enable", tostring(enable) == "1" and "1" or "0")
-	uci:set("fwx", "alert", "url", url)
-	uci:commit("fwx")
+	-- ntfy 地址必须是 http(s)，否则 curl 会当成文件名；空串表示关闭
+	if url ~= "" and not url:match("^https?://") then
+		x:close()
+		luci.http.prepare_content("application/json")
+		luci.http.write_json({ code = 1, message = "地址必须以 http:// 或 https:// 开头" })
+		return
+	end
+	x:set("fwx", "alert", "enable", tostring(enable) == "1" and "1" or "0")
+	x:set("fwx", "alert", "url", url)
+	x:commit("fwx")
+	x:close()
 	luci.http.prepare_content("application/json")
 	luci.http.write_json({ code = 2000 })
 end

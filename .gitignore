@@ -13,3 +13,7 @@ kernel-prepare.log
 # Á≥ªÁªü
 .DS_Store
 Thumbs.db
+
+# python ±‡“Îª∫¥Ê
+__pycache__/
+*.pyc
