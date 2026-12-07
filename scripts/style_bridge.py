@@ -73,44 +73,49 @@ STRIP_SELECTORS = (
 # 保持不变，只把「颜色/边框/背景」改成变量，这样 14 个页面立刻跟随主题与深浅色。
 FWX_BRIDGE = MARK + """
 /* A. 把 fwx 页面里写死的颜色换成主题变量，跟随主题换色与深浅色切换。
-   选择器与 common.css 原规则同权重、但后出现，因此覆盖生效。 */
-body { color: var(--text-color-high, #333); }
-h1, h2 { color: var(--text-color-highest, #111); }
+   选择器与 common.css 原规则同权重、但后出现，因此覆盖生效。
+   每条规则都带 html:not(.fwx-advanced) 前缀：高级模式要求保持原生 LuCI 外观，
+   menu-fanchmwrt.js 在高级模式下给 <html> 加 .fwx-advanced，整块桥接自动让位。
+   前缀后权重更高，不受加载顺序影响。 */
+html:not(.fwx-advanced) body { color: var(--text-color-high, #333); }
+html:not(.fwx-advanced) h1,
+html:not(.fwx-advanced) h2 { color: var(--text-color-highest, #111); }
 
-.fwx-form-card {
+html:not(.fwx-advanced) .fwx-form-card {
 	border-color: var(--border-color-low, #e5e7eb);
 	background: var(--background-color-high, #fff);
 }
-.form-title, .table-title { color: var(--text-color-highest, #111); }
-.form-desc { color: var(--text-color-medium, #6b7280); }
+html:not(.fwx-advanced) .form-title,
+html:not(.fwx-advanced) .table-title { color: var(--text-color-highest, #111); }
+html:not(.fwx-advanced) .form-desc { color: var(--text-color-medium, #6b7280); }
 
-.submit-button { background-color: var(--primary-color-high, #1976d2); }
-.btn-edit { background-color: var(--primary-color-high, #1976d2); }
-.btn-delete { background-color: var(--error-color-high, #e8210d); }
-.submit-button:hover,
-.btn-edit:hover,
-.btn-delete:hover { filter: brightness(0.92); }
+html:not(.fwx-advanced) .submit-button { background-color: var(--primary-color-high, #1976d2); }
+html:not(.fwx-advanced) .btn-edit { background-color: var(--primary-color-high, #1976d2); }
+html:not(.fwx-advanced) .btn-delete { background-color: var(--error-color-high, #e8210d); }
+html:not(.fwx-advanced) .submit-button:hover,
+html:not(.fwx-advanced) .btn-edit:hover,
+html:not(.fwx-advanced) .btn-delete:hover { filter: brightness(0.92); }
 
-.button-check { color: var(--success-color-high, #00ac59); border-color: var(--success-color-high, #00ac59); }
-.button-check:hover { background: var(--background-color-medium, #f5f5f5); }
+html:not(.fwx-advanced) .button-check { color: var(--success-color-high, #00ac59); border-color: var(--success-color-high, #00ac59); }
+html:not(.fwx-advanced) .button-check:hover { background: var(--background-color-medium, #f5f5f5); }
 
-.common-table th,
-.common-table td,
-.table-header,
-.table-row { border-color: var(--border-color-low, #e5e7eb); }
-.common-table th,
-.table-header {
+html:not(.fwx-advanced) .common-table th,
+html:not(.fwx-advanced) .common-table td,
+html:not(.fwx-advanced) .table-header,
+html:not(.fwx-advanced) .table-row { border-color: var(--border-color-low, #e5e7eb); }
+html:not(.fwx-advanced) .common-table th,
+html:not(.fwx-advanced) .table-header {
 	background: var(--background-color-medium, #f5f5f5);
 	color: var(--text-color-highest, #111);
 }
-.common-table tr:nth-child(even) td { background: var(--background-color-medium, #f5f5f5); }
+html:not(.fwx-advanced) .common-table tr:nth-child(even) td { background: var(--background-color-medium, #f5f5f5); }
 
-.switch .slider { background-color: var(--border-color-medium, #d0d0d0); }
-.switch input:checked + .slider { background-color: var(--primary-color-high, #1976d2); }
-.switch .slider:before { background-color: var(--background-color-high, #fff); }
+html:not(.fwx-advanced) .switch .slider { background-color: var(--border-color-medium, #d0d0d0); }
+html:not(.fwx-advanced) .switch input:checked + .slider { background-color: var(--primary-color-high, #1976d2); }
+html:not(.fwx-advanced) .switch .slider:before { background-color: var(--background-color-high, #fff); }
 
-.common-modal-mask { background-color: rgba(0, 0, 0, 0.45); }
-.common-modal-content {
+html:not(.fwx-advanced) .common-modal-mask { background-color: rgba(0, 0, 0, 0.45); }
+html:not(.fwx-advanced) .common-modal-content {
 	background-color: var(--background-color-high, #fff);
 	color: var(--text-color-high, #333);
 	border: 1px solid var(--border-color-low, #e5e7eb);

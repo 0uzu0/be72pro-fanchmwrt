@@ -122,15 +122,23 @@ return baseclass.extend({
 		const savedCategory = localStorage.getItem('luci-menu-category') || 'basic';
 		
 		const isWide = this.isWideScreen();
-		
+		const isAdvanced = savedCategory === 'advanced';
+
+		/* 高级模式 = 原生 LuCI 外观：给 <html> 打标记，样式桥接层据此让位。 */
+		document.documentElement.classList.toggle('fwx-advanced', isAdvanced);
+
 		if (isWide) {
 			const titleText = 'FanchmWrt';
-			const brandElement = E('a', { 'class': 'top-navbar-brand', 'href': L.url('admin', 'fwx_dashboard') }, [
-				E('span', { 'class': 'top-navbar-title' }, [titleText])
-			]);
-			brandElement.addEventListener('click', function() {
-				localStorage.setItem('luci-menu-category', 'basic');
-			});
+			/* 高级模式不注入品牌块（原生 LuCI 顶栏没有品牌区）。 */
+			let brandElement = null;
+			if (!isAdvanced) {
+				brandElement = E('a', { 'class': 'top-navbar-brand', 'href': L.url('admin', 'fwx_dashboard') }, [
+					E('span', { 'class': 'top-navbar-title' }, [titleText])
+				]);
+				brandElement.addEventListener('click', function() {
+					localStorage.setItem('luci-menu-category', 'basic');
+				});
+			}
 			
 			const createModeItem = (category, title, href) => {
 				const item = E('li', {
@@ -153,7 +161,27 @@ return baseclass.extend({
 			};
 
 			/* be72: 模式切换重新设计 —— 顶部显式分段胶囊「简易 | 高级」，
-			   替代原来的右上角 ⋮ 下拉菜单（用户在窄屏下根本发现不了）。 */
+			   替代原来的右上角 ⋮ 下拉菜单（用户在窄屏下根本发现不了）。
+			   高级模式不显示胶囊，改成一个纯文字入口，避免改动原生顶栏观感。 */
+			let modeSwitch;
+			if (isAdvanced) {
+				modeSwitch = E('a', { 'class': 'fwx-mode-link', 'href': L.url('admin', 'fwx_dashboard') }, ['简易模式']);
+				modeSwitch.addEventListener('click', function (ev) {
+					ev.preventDefault();
+					ev.stopPropagation();
+					localStorage.setItem('luci-menu-category', 'basic');
+					window.location.href = L.url('admin', 'fwx_dashboard');
+				});
+				if (!document.getElementById('fwx-mode-link-style')) {
+					const st = document.createElement('style');
+					st.id = 'fwx-mode-link-style';
+					st.textContent = [
+						'.fwx-mode-link{font-size:13px;color:inherit;opacity:.8;text-decoration:none}',
+						'.fwx-mode-link:hover{opacity:1;text-decoration:underline}'
+					].join('');
+					document.head.appendChild(st);
+				}
+			} else {
 			// 样式内嵌：不依赖 design-system（STYLE_CARDS 可为 0）
 			if (!document.getElementById('fwx-mode-style')) {
 				const st = document.createElement('style');
@@ -193,6 +221,7 @@ return baseclass.extend({
 						: L.url('admin', 'status', 'overview');
 				});
 			});
+			}
 
 			const userMenu = E('div', { 'class': 'top-user-menu top-profile-menu' }, [
 				E('button', {
@@ -247,10 +276,10 @@ return baseclass.extend({
 				}
 			});
 
-			const topNavbarContent = E('div', { 'class': 'top-navbar-content' }, [
-				brandElement,
+			const topNavbarLeft = brandElement ? [brandElement] : [];
+			const topNavbarContent = E('div', { 'class': 'top-navbar-content' }, topNavbarLeft.concat([
 				E('div', { 'class': 'top-navbar-right' }, [modeSwitch, userMenu])
-			]);
+			]));
 			const topNavbar = E('div', { 'class': 'top-navbar' }, [topNavbarContent]);
 
 		const body = document.body;
