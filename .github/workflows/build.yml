@@ -22,10 +22,13 @@ on:
     branches: [main]
     # 只改这些路径不会触发全量构建（80 分钟）。
     # 注意 scripts/** 与 patches/fwxd/** 必须留在触发范围内 —— 它们直接进固件。
+    # 例外：scripts/ui_repack.sh 只服务 UI 快速发布，不进固件，单独忽略避免白跑 80 分钟。
     # 改 CI 自身也不触发：要验证 workflow 请用上面的 Run workflow 手动跑。
     paths-ignore:
       - 'docs/**'
       - '**.md'
+      - 'VERSION'
+      - 'scripts/ui_repack.sh'
       - 'patches/ui/**'
       - 'patches/theme/**'
       - 'patches/alert/**'

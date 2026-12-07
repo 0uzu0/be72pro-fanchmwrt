@@ -15,6 +15,7 @@
 #
 # 用法：
 #   scripts/ui_repack.sh <整合包目录> <仓库根> [build号] [commit]
+# 环境变量 VERSION：非空时覆盖包内 manifest 的版本（CI 里用来强制读取仓库 VERSION）。
 # 例：
 #   scripts/ui_repack.sh /tmp/be72pro-fwx-pkg-2.5.10-b99 . 100
 #
@@ -53,7 +54,7 @@ PY="$(pick_python)" || die "找不到可用的 python3（重打包要改 manifes
 [ -f "$BUNDLE/manifest" ] || die "$BUNDLE 不像整合包（缺 manifest）"
 [ -d "$BUNDLE/ipk" ] || die "$BUNDLE 不像整合包（缺 ipk/）"
 
-VERSION="$(sed -n 's/^version=//p' "$BUNDLE/manifest" | head -1)"
+VERSION="${VERSION:-$(sed -n 's/^version=//p' "$BUNDLE/manifest" | head -1)}"
 OLD_BUILD="$(sed -n 's/^build=//p' "$BUNDLE/manifest" | head -1)"
 [ -n "$VERSION" ] || die "manifest 里没有 version="
 [ -n "$BUILD" ] || BUILD=$(( ${OLD_BUILD:-0} + 1 ))

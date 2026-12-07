@@ -80,13 +80,42 @@ fwx-update.sh                                                                   
 |---|---|
 | 整合包文件名 | `be72pro-fwx-pkg-1.1.0-b32.tar.gz` |
 | Release tag | `v1.1.0-b32` |
+| Release 标题（全量构建） | `BE72Pro fwx v1.1.0 (build 32)` |
+| Release 标题（UI-only） | `v1.1.0 build 32（UI 更新）` |
 | 包内 manifest | `version=1.1.0` / `build=32` |
 | 装到路由器后 | `/etc/fwx_pkg_version` = `1.1.0`、`/etc/fwx_pkg_build` = `32` |
 | `fwx-update --check` | `有新版本：v1.2.0 (build 100)，当前 v1.1.0 (build 99)` |
 
+**bump 幅度**（语义化版本 `主.次.补`）：
+
+- 补版本 `+1`：修 bug、界面微调、文案/样式、打包脚本、文档 —— 如 `2.5.10 → 2.5.11`。
+- 次版本 `+1`：新增页面/接口/功能，不破坏现有配置 —— 如 `2.5.11 → 2.6.0`。
+- 主版本 `+1`：换底座/内核、配置格式迁移、破坏性变更 —— 如 `2.6.0 → 3.0.0`。
+- 构建号 `bN` 由 CI 自动分配，**不手改**：全量构建取 `github.run_number`；UI-only 发布取基础包 build + 1。
+
+**提交信息格式**：`<类型>(<范围>): <中文简述>`。类型取 `feat` / `fix` / `docs` / `ci` / `chore` / `refactor` / `test`；
+范围可省略（常用 `ui`、`fwxd`、`accel`、`ci`、`release`）。破坏性变更用 `feat!:` / `fix!:`。例如：
+
+```
+feat(ui): 按官网重做各页详情与交互（对齐真实 API 契约）
+ci(release): 定义版本与发布格式，UI 发布统一读取 VERSION
+```
+
+**推送前自检**：
+
+1. 改动固件/界面/后端/特征库时，`VERSION` 必须在**同一个提交**里递增；UI-only 发布若未递增，CI 会直接失败。
+2. 改了 `patches/ui/src/**` 要先 `cd patches/ui && npm run build` 并提交 `dist/`，否则 UI workflow 的「dist 与 src 同步」门禁会失败。
+3. `python scripts/lint_all.py` 八项全绿。
+4. 推送后：只改 `patches/ui/**` 走 `UI quick release`（约 2 分钟）；改固件/后端走全量构建（约 80 分钟）。
+   UI 推送即使 bump 了 `VERSION` 也只触发 UI workflow：全量构建的 `paths-ignore` 已含 `VERSION`。
+
+**Release 格式**：全部为 prerelease，tag `v<版本>-b<构建号>`，资产含整合包 `.tar.gz` 与 `.sha256`。
+UI-only 的 notes 固定为「只更新前端，固件/内核/后端与 <基础 tag> 完全一致」，并附版本递增说明、
+提交短号、`fwx update` 与 `sha256sum -c` 命令；全量构建的 notes 附基础固件/fwx 来源与升级说明。
+
 ### 方式一：整合包（一个文件）
 
-每次构建会额外产出一个 **`be72pro-fwx-pkg-v<版本>-b<构建号>.tar.gz`**（几 MB），里面是全部
+每次构建会额外产出一个 **`be72pro-fwx-pkg-<版本>-b<构建号>.tar.gz`**（几 MB），里面是全部
 ipk + 安装器 + 版本清单 + 校验和。路由器上三条命令装完：
 
 ```sh

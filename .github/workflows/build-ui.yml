@@ -14,6 +14,9 @@ on:
     paths:
       - 'patches/ui/**'
       - 'patches/alert/**'
+      - 'VERSION'
+      - 'README.md'
+      - 'scripts/ui_repack.sh'
       - '.github/workflows/build-ui.yml'
   workflow_dispatch:
     inputs:
@@ -100,6 +103,13 @@ jobs:
           PKG=$(find . -maxdepth 1 -type d -name 'be72pro-fwx-pkg-*' | head -1)
           [ -n "$PKG" ] || { echo "::error::整合包里没有 be72pro-fwx-pkg-* 目录"; exit 1; }
           echo "基础包: $PKG"
+          BUNDLE_VERSION="$(sed -n 's/^version=//p' "$PKG/manifest" | head -1)"
+          REPO_VERSION="$(head -1 "$GITHUB_WORKSPACE/VERSION" | tr -d ' \r\n')"
+          [ -n "$REPO_VERSION" ] || { echo "::error::仓库 VERSION 为空"; exit 1; }
+          # 每次推送都要 bump：基础包版本与仓库 VERSION 相同就说明这次没改，直接失败。
+          [ "$REPO_VERSION" != "$BUNDLE_VERSION" ] || { echo "::error::VERSION 未 bump（仍为 $BUNDLE_VERSION）"; exit 1; }
+          export VERSION="$REPO_VERSION"
+          # 仓库 VERSION 可能与基础包不同（bump）。result.version 取自脚本 RESULT 行。
           bash "$GITHUB_WORKSPACE/scripts/ui_repack.sh" "$PKG" "$GITHUB_WORKSPACE" \
             | tee /tmp/repack.log
           # 脚本最后会打印一行 RESULT name=... version=... build=... path=...
@@ -145,10 +155,13 @@ jobs:
           BASE_TAG: ${{ steps.base.outputs.tag }}
         run: |
           set -euo pipefail
+          COMMIT="$(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD)"
           gh release create "$TAG" "$PATH_TGZ" "$PATH_TGZ.sha256" \
             --title "v${{ steps.repack.outputs.version }} build ${{ steps.repack.outputs.build }}（UI 更新）" \
             --prerelease \
             --notes "只更新前端，固件/内核/后端与 $BASE_TAG 完全一致。
+          版本：v${{ steps.repack.outputs.version }}（build ${{ steps.repack.outputs.build }}，基础包 $BASE_TAG）
+          提交：$COMMIT
 
           - 直接执行 \`fwx update\` 即可，不需要重刷固件
           - 校验：\`sha256sum -c $NAME.tar.gz.sha256\`"
