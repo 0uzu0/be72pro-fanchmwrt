@@ -44,7 +44,7 @@ git push -u origin main
 跑完后有两个地方能拿到：
 
 1. **Actions → 本次 run → Artifacts**：`be72pro-fwx-<run号>.zip`
-2. **Releases → build-<run号>**：直接单文件下载
+2. **Releases → v<版本>**：直接单文件下载
 
 产物：
 
@@ -52,8 +52,8 @@ git push -u origin main
 immortalwrt-mediatek-filogic-ruijie_rg-be72-pro-mod-squashfs-sysupgrade.bin        ← 232.5M 布局（推荐）
 immortalwrt-mediatek-filogic-ruijie_rg-be72-pro-dsa-mod-squashfs-sysupgrade.bin    ← DSA 交换机版
 sha256sums
-be72pro-fwx-pkg-v<版本>-b<构建号>.tar.gz                                          ← 整合包：一个文件装完（见下）
-be72pro-fwx-pkg-v<版本>-b<构建号>.tar.gz.sha256
+be72pro-fwx-pkg-<版本>-b<构建号>.tar.gz                                            ← 整合包：一个文件装完（见下）
+be72pro-fwx-pkg-<版本>-b<构建号>.tar.gz.sha256
 fwx-update.sh                                                                      ← 在线升级器（装到路由器一次）
   fwxd_*.ipk  libfwx_common_*.ipk  kmod-fwx_*.ipk
   luci-app-fwx-*_*.ipk  luci-i18n-fwx-*_*.ipk  luci-theme-fanchmwrt_*.ipk
@@ -79,9 +79,7 @@ fwx-update.sh                                                                   
 | 位置 | 形态 |
 |---|---|
 | 整合包文件名 | `be72pro-fwx-pkg-1.1.0-b32.tar.gz` |
-| Release tag | `v1.1.0-b32` |
-| Release 标题（全量构建） | `BE72Pro fwx v1.1.0 (build 32)` |
-| Release 标题（UI-only） | `v1.1.0 build 32（UI 更新）` |
+| Release tag / 标题 | `v1.1.0`（tag 与页面标题统一，构建号只在资产名/notes） |
 | 包内 manifest | `version=1.1.0` / `build=32` |
 | 装到路由器后 | `/etc/fwx_pkg_version` = `1.1.0`、`/etc/fwx_pkg_build` = `32` |
 | `fwx-update --check` | `有新版本：v1.2.0 (build 100)，当前 v1.1.0 (build 99)` |
@@ -109,8 +107,8 @@ ci(release): 定义版本与发布格式，UI 发布统一读取 VERSION
 4. 推送后：只改 `patches/ui/**` 走 `UI quick release`（约 2 分钟）；改固件/后端走全量构建（约 80 分钟）。
    UI 推送即使 bump 了 `VERSION` 也只触发 UI workflow：全量构建的 `paths-ignore` 已含 `VERSION`。
 
-**Release 格式**：全部为 prerelease，tag `v<版本>-b<构建号>`，资产含整合包 `.tar.gz` 与 `.sha256`。
-UI-only 的 notes 固定为「只更新前端，固件/内核/后端与 <基础 tag> 完全一致」，并附版本递增说明、
+**Release 格式**：全部为 prerelease，tag 与标题统一为 `v<版本>`，构建号只在资产文件名与 notes 中；资产含整合包 `.tar.gz` 与 `.sha256`。
+UI-only 的标题为 `v<版本>（UI 更新）`，notes 固定为「只更新前端，固件/内核/后端与 <基础 tag> 完全一致」，并附版本递增说明、
 提交短号、`fwx update` 与 `sha256sum -c` 命令；全量构建的 notes 附基础固件/fwx 来源与升级说明。
 
 ### 方式一：整合包（一个文件）

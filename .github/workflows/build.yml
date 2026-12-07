@@ -210,8 +210,8 @@ jobs:
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.ver.outputs.version }}-b${{ github.run_number }}
-          name: "BE72Pro fwx v${{ steps.ver.outputs.version }} (build ${{ github.run_number }})"
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: "BE72Pro fwx v${{ steps.ver.outputs.version }}"
           prerelease: true
           body: |
             Ruijie RG-BE72 Pro · immortalwrt-mt798x 6.6 + FanchmWrt fwx
