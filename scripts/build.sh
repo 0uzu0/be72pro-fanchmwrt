@@ -225,7 +225,8 @@ mkdir -p "$ACL_DIR"
 cp -f "$ROOT/patches/ui/acl.d/luci-app-fwx.json" "$ACL_DIR/luci-app-fwx.json"
 echo "  ACL 已装入 /usr/share/rpcd/acl.d/luci-app-fwx.json（fwx.common + uci）"
 
-# 2a-4. 告警脚本 + cron 注册#   以前 patches/alert/fwx-alert.sh 没有任何安装点：install.sh 里
+# 2a-4. 告警脚本 + cron 注册
+#   以前 patches/alert/fwx-alert.sh 没有任何安装点：install.sh 里
 #   `if [ -f /usr/bin/fwx-alert ]` 永远是假分支，docs 和 LuCI 页面却都宣称告警可用。
 #   装进 system 包（root/ 目录会被 luci.mk 的 `cp -pR root/* $(1)/` 原样带进 ipk）。
 ALERT_PKG="$RJ/package/luci-app-fwx-system"

@@ -219,7 +219,6 @@ export const api = {
 	macRuleAdd: (rule) => fwx('add_mac_filter_rule', rule),
 	macRuleUpdate: (rule) => fwx('update_mac_filter_rule', rule),
 	macRuleDel: (id) => fwx('delete_mac_filter_rule', { id: Number(id) }),
-	macRuleStatus: () => fwx('get_mf_status'),
 	macWhitelist: () => fwx('get_mac_filter_whitelist'),
 	addMacWhitelist: (mac) => fwx('add_mac_filter_whitelist', { mac_list: [mac] }),
 	delMacWhitelist: (mac) => fwx('del_mac_filter_whitelist', { mac }),

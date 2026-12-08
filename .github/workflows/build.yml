@@ -93,6 +93,9 @@ jobs:
           set -e
           sudo apt-get install -y -qq lua5.1 >/dev/null 2>&1 || true
           sudo ln -sf /usr/bin/lua5.1 /usr/bin/lua 2>/dev/null || true
+          # [shell]（fengari 起 Lua VM 真跑 controller/模板）和 [tpl]（@vue/compiler-sfc 真编 .vue）
+          # 要用 patches/ui 的 devDependencies。以前 CI 从不 npm ci，这两项一直「跳过」= 没门禁。
+          (cd patches/ui && npm ci --no-audit --no-fund)
           python3 scripts/lint_all.py
 
       - name: Check fwxd API definitions
@@ -108,13 +111,6 @@ jobs:
           print('fwxd API 定义检查通过：%d 个' % len(apis))
           PY
 
-      # 门禁里的 [shell]（fengari 起 Lua VM 真跑 controller/模板）和 [tpl]（@vue/compiler-sfc
-      # 真编 .vue 模板）依赖 patches/ui 的 devDependencies。以前 CI 从不 npm ci，
-      # 这两项在日志里一直是「跳过（未安装 …）」—— 等于没门禁，所以要装一次。
-      - name: Install UI toolchain (for lint gates)
-        run: |
-          cd patches/ui
-          npm ci --no-audit --no-fund
 
       - name: Build
         env:
