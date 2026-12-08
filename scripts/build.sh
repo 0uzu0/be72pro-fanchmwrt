@@ -75,6 +75,10 @@ patch_fail() {
 
 mkdir -p "$WORKDIR"
 
+# 一上来先把关键参数打出来：这几轮排查 CI 都是靠「看日志判断到底用了哪个开关」，
+# 而 ALL_KMODS / LOGIN_UI 这类默认值在日志里本来完全看不出来。
+log "构建参数：WORKDIR=$WORKDIR  WITH_KMOD=$WITH_KMOD  LOGIN_UI=$LOGIN_UI  STYLE_CARDS=$STYLE_CARDS  ALL_KMODS=${ALL_KMODS:-1}  JOBS=$JOBS"
+
 # ---------------------------------------------------------------- 0. 门禁
 # 全仓库静态检查（Python / shell / Lua / Vue / dist 指纹 / 菜单一致性）。
 # 秒级完成，拦住两类必然后悔的事：
