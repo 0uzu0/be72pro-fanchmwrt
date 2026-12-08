@@ -92,16 +92,27 @@ jobs:
           mkdir -p /tmp/base
           gh release download "$TAG" --dir /tmp/base --pattern '*fwx-pkg-*.tar.gz'
           ls -l /tmp/base
+          # 同一个 Release 里可能同时挂着「全量构建」和「UI 重打包」两个整合包
+          # （版本号撞在一起时两者都会往同一个 tag 附加资产）。
+          # 只取 build 号最大的那一个：多个一起喂给 tar 时，第二个会被当成成员名，
+          # 报 tar: ./xxx.tar.gz: Not found in archive（实际踩过）。
+          TARBALL="$(ls -1 /tmp/base/*fwx-pkg-*.tar.gz 2>/dev/null | sort -V | tail -1)"
+          [ -n "$TARBALL" ] || { echo "::error::Release $TAG 里没有整合包"; exit 1; }
+          echo "使用基础包: $TARBALL"
+          tar xzf "$TARBALL" -C /tmp/base
+          PKG="$(basename "${TARBALL%.tar.gz}")"
+          [ -d "/tmp/base/$PKG" ] || { echo "::error::解包后找不到目录 /tmp/base/$PKG"; exit 1; }
+          echo "基础包目录: $PKG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "pkg=$PKG" >> "$GITHUB_OUTPUT"
 
       - name: 重打包
         id: repack
         run: |
           set -euo pipefail
-          cd /tmp/base
-          tar xzf ./*fwx-pkg-*.tar.gz
-          PKG=$(find . -maxdepth 1 -type d -name 'be72pro-fwx-pkg-*' | head -1)
-          [ -n "$PKG" ] || { echo "::error::整合包里没有 be72pro-fwx-pkg-* 目录"; exit 1; }
+          # 基础包已在上一步「取基础整合包」里选定并解包（固定 $PKG，不再靠 glob 猜）
+          PKG="/tmp/base/${{ steps.base.outputs.pkg }}"
+          [ -d "$PKG" ] || { echo "::error::基础包目录不存在: $PKG"; exit 1; }
           echo "基础包: $PKG"
           BASE_BUILD="$(basename "$PKG" | grep -oP '(?<=-b)\d+' | tail -1)"
           [ -n "$BASE_BUILD" ] || { echo "::error::基础包目录名里没有 -b<构建号>"; exit 1; }
@@ -136,7 +147,9 @@ jobs:
           # 2) 前端确实换进去了：system 包里要有薄壳与 app.js
           mkdir -p /tmp/ipk && tar xzf ipk/luci-app-fwx-system_*.ipk -C /tmp/ipk
           tar xzf /tmp/ipk/data.tar.gz -C /tmp/ipk
-          for f in usr/lib/lua/luci/view/fwx_ui/shell.htm \
+          # 2.6.0 起视图片段叫 page.htm（以前叫 shell.htm），controller 渲染的就是它。
+          # 断言写在真正会被安装的那个文件名上，改名时这里必须同步改，否则校验永远假红。
+          for f in usr/lib/lua/luci/view/fwx_ui/page.htm \
                    usr/lib/lua/luci/controller/fwx_ui.lua \
                    www/luci-static/fwx-ui/assets/app.js \
                    www/luci-static/fwx-ui/index.html; do
