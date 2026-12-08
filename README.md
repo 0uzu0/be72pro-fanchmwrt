@@ -7,7 +7,7 @@
 
 | 能力 | 组成 |
 |---|---|
-| 界面 | `luci-theme-fanchmwrt`（ucode/JS 主题，接管侧边栏与登录页）+ 14 个 `luci-app-fwx-*` |
+| 界面 | `luci-theme-fanchmwrt`（ucode/JS 主题，接管侧边栏与登录页）+ **智能控制台**（Vue，7 个页面，挂在 `admin/fwx_ui/*`）+ 1 个 `luci-app-fwx-system`（只作文件载体） |
 | 后端 | `fwxd`（ubus 方法 `fwx.common`）+ `rule_manager` |
 | DPI | `fwx.ko`（netfilter hook @ conntrack+1）+ `feature.cfg` 特征库 |
 | 审计/管控 | 应用过滤、上网记录、MAC 黑白名单、终端权限 |
@@ -281,6 +281,10 @@ PPPoE 自然拨不上。这一个问题就解释了「刷完拨号失败」的�
 
 ## 三之三、UI 样式：两层覆盖，按官网截图逐项校准
 
+> **2.6.0 现状**：下面讲的「第一层」随 `luci-app-fwx-resources` 一起下线（vendor 的 fwx 页面已全部移除）；
+> 「第二层」也就是 `STYLE_CARDS` 仍在，默认关闭。智能控制台用自己的作用域样式（见「三之六」），
+> 令牌取主题变量，深浅色自动跟随。
+
 设计稿（`docs/ui-redesign.html`）落到固件里是**两层 CSS**，追加在主题 `cascade.css` 末尾：
 
 | 层 | 打在哪 | 覆盖对象 |
@@ -350,18 +354,23 @@ PPPoE 自然拨不上。这一个问题就解释了「刷完拨号失败」的�
 
 官网截图的侧栏是 7 组（可展开）。全部对应到包，缺一个就少一组：
 
-| 侧栏 | 子项 | 提供者 |
+| 侧栏（2.6.0 之后） | 子项 | 提供者 |
 |---|---|---|
-| 仪表板 | — | `luci-app-fwx-dashboard` |
-| 系统监控 | 会话统计 / 终端记录 | `-session-stat` / `-user-record`（父菜单 `fwx_monitor` 由前者的 `firstchild()` 建立） |
-| 终端列表 | — | `luci-app-fwx-user` |
-| **网络设置** | 工作模式 / LAN / WAN / 防火墙 | **`-network`**（+ `-firewall`） |
-| 行为管理 | 应用过滤 / MAC 过滤 | `-appfilter` / `-macfilter` |
-| 上网审计 | — | `-record`（+ `-record-whitelist`） |
-| 高级设置 | 特征库 / 仪表板配置 / 系统配置 | `-feature` / `-dashboard-setting` / `-system` |
+| 智能控制台 | 控制台 / 终端列表 / 流量统计 / 会话统计 / 上网审计 / 应用过滤 / MAC 过滤 | Vue（`admin/fwx_ui/*`） |
+| 仪表板 | —（alias 到智能控制台的「控制台」） | 本仓库的 `shell/fwx_dashboard.lua`（装在 `-system` 包里） |
+| **网络设置** | 工作模式 / LAN / WAN / 防火墙 | **`-network`**（+ `-firewall`，本仓库未装，见下） |
+| 高级设置 | 系统设置（alias 到智能控制台；vendor 的特征库/仪表板配置两页已下线） | `-system`（控制器被本仓库覆盖成 alias） |
+
+**2.6.0 下线的 11 个页面包**（功能已在智能控制台里）：`record`、`record-whitelist`、`user-record`、
+`traffic-stat`、`mac-blacklist`（第一批）；`appfilter`、`macfilter`、`session-stat`（第二批）；
+`user`（第三批）；`feature`、`dashboard-setting`（第四批）。每批都是「Vue 侧先补齐同名页面/页签，再删包」——第二批补的是
+「应用过滤白名单 + 高级设置」「MAC 过滤高级设置」「会话统计」，第三批补的是终端详情里的「家长控制」。
+下线条目后，vendor 的「系统监控」「行为管理」「上网审计」「终端列表」四组菜单随之消失；
+剩下两个包（`-system`、`-dashboard`）的 vendor 控制器也被本仓库覆盖成 alias，
+所以侧栏只有一个「智能控制台」组 + 一个「高级设置 › 系统设置」（alias）。
 
 早期漏装 `-network` 和 `-system`，侧栏就会缺「网络设置」整组、「高级设置 → 系统配置」。
-现已补上（`17 个界面包`，含 `-firewall`）。
+现已补上（`17 个界面包`，含 `-firewall`）。**2.6.0 起实际安装 1 个**（只剩 `-system` 作载体，不再提供任何 vendor 页面）：其余 13 个页面包已下线（见「三之六」）。
 
 **`-firewall` 为什么现在能装**：读 25.12 的 `fwx_firewall.c` 核实过，它只读写
 `firewall.@defaults[0]` 的 `syn_flood / input / output / forward / fullcone`，
@@ -517,6 +526,64 @@ v3 还处理了两件容易漏的事：
 全部静默失效。`CONFIG_ALL_KMODS=y` 会把树里所有 kmod 都选上（包括 oaf），所以
 `build.sh` 在 defconfig 之前直接摘掉该包源码，并在 7b 校验里断言它不在镜像中。
 
+## 三之六、智能控制台：一套 UI 是怎么来的（2.6.0）
+
+**2.6.0 之前**是两套界面：简易模式是 Vue 全屏接管（自带侧栏、自带昼夜按钮），高级模式是原生 LuCI，
+靠主题菜单里的 `basicMenus` 白名单把两边分开藏。**2.6.0 起只有一套**：
+
+```
+/admin/fwx_ui                  ← 分组节点（firstchild，落到第一个子页）
+/admin/fwx_ui/dashboard        ← 控制台
+/admin/fwx_ui/users            ← 终端列表
+/admin/fwx_ui/traffic          ← 流量统计
+/admin/fwx_ui/audit            ← 上网审计
+/admin/fwx_ui/appfilter        ← 应用过滤
+/admin/fwx_ui/macfilter        ← MAC 过滤
+```
+
+- 顶栏、侧栏、深浅色、菜单顺序、登录页 —— 全部由主题负责，Vue **不再**自绘外壳；
+- 每个页面是 LuCI 的一个视图片段（`patches/ui/shell/page.htm`），里面只有一个 `#fwx-app` 容器 + Vue bundle；
+- 数据仍走 `POST /ubus`，但优先用 LuCI 官方的 `L.rpc`（`src/api.js` 里有回退）；
+- 旧的 `/admin/fwx_ui`、`/admin/fwx_dashboard` 都还能落到仪表盘（`firstchild` + `alias`）。
+
+**为什么不再有「简易/高级」**：那个开关本质是「把另一组菜单 `display:none`」，属于架构补丁而不是需求。
+需要「新手少看几项」时用**菜单分组 + 页面内折叠**表达，不再维护两套页面。
+
+**样式**：`styles.css` 全部收在 `#fwx-app` 作用域内（弹窗多一个 `.fwx-portal` 根），
+令牌写成 `var(--background-color-*/--text-color-*/--primary-color-*, 字面兜底)` —— 在 LuCI 页面里自动跟随主题深浅，
+不再有自己的 `data-theme`。**不要**在 `#fwx-app` 之外写裸 `html, body` 或 `.btn`：那会把原生页改掉。
+
+**界面包从 17 收到 1**，分五批：
+第一批 `record / record-whitelist / user-record / traffic-stat / mac-blacklist`；
+第二批 `appfilter / macfilter / session-stat`（等 Vue 侧补齐了「应用过滤白名单 + 高级设置」「MAC 过滤高级设置」「会话统计」才删的）。
+它们原先都只是「LuCI 端点 → fwx.common」的转发层，删掉不影响 uci、rule_manager 与 fwxd。
+第三批 `user`（终端列表 + 详情；等 Vue 详情页补上「家长控制」页签之后才删）；
+  第四批 `feature` / `dashboard-setting`（等 Vue 的「特征库」「系统设置」补齐之后才删）。
+
+  第五批 `resources`（只剩 `common.css`）与 `dashboard`（只剩 alias）也下线了；
+  alias 控制器改由 `-system` 承载。现在只剩 `-system` 一个包，它不提供任何 vendor 页面，
+  只装智能控制台的 bundle、4 个 controller、ACL 与告警脚本。
+
+**新增的三道门禁**（`python scripts/lint_all.py`）：
+
+| 门禁 | 抓什么 |
+|---|---|
+| `[shell]` | 用 fengari 起 Lua VM，真跑 controller 的 `index()` 与模板渲染（entry 数量/标题/view 名/输出内容） |
+| `[cmp]` | Vue 模板里用了没 import 的大写组件（`<script setup>` 下会静默渲染成空元素） |
+| `[lua]` | 模板里的 `<% %>` 代码块编译；并检查「块里又出现 `<%`」——那会让 LuCI 提前截断注释、整页 500 |
+
+`[js]` 还额外校验 `menu-fanchmwrt.js` 这类 **LuCI 类模块**（顶层有 `return`，`node --check` 永远失败，等于没门禁）。
+
+**登录页**：`patches/ui/shell/login.ut` 是一张自绘卡片（纯 CSS、无 JS），构建时覆盖主题的
+`ucode/template/themes/fanchmwrt/sysauth.ut`（装到设备是 `/usr/share/ucode/luci/template/themes/fanchmwrt/sysauth.ut`）。
+字段与提交地址保持 LuCI 原生约定（`luci_username` / `luci_password` / POST 当前 URL），所以鉴权流程不变。
+
+- 回退：构建时 `LOGIN_UI=0`；
+- 出事（登录页 500、后台进不去）：SSH 进路由器
+  `rm -f /usr/share/ucode/luci/template/themes/fanchmwrt/sysauth.ut &&
+   cp /rom/usr/share/ucode/luci/template/themes/fanchmwrt/sysauth.ut /usr/share/ucode/luci/template/themes/fanchmwrt/`
+  （`/rom` 是只读 squashfs 层，原文件一直在）；
+- `[ucode]` 门禁会查块配对、语句嵌套、注释里的定界符，以及登录页那三个必备字段/属性。
 ## 四、构建失败时的降级开关
 
 `fwx.ko` 要打一个改动 `struct nf_conn` 的内核补丁，6.6 上存在失败可能。仓库已做两层兜底：
@@ -529,7 +596,7 @@ v3 还处理了两件容易漏的事：
 
 构建日志在失败的 run 里以 `build-log-<run号>` artifact 上传（取消的 run 也上传），`kernel-prepare.log` 会直接写明哪个 hunk 没打上；同时失败时会把 `error:` / `failed to build` 的关键行直接打到 Actions 控制台，不必先下 artifact。
 
-**配置校验是硬失败**：19 个必须选中的符号（`luci-compat`、`luci-theme-fanchmwrt`、`zh_Hans` 语言包、`libfwx_common`、`fwxd`、14 个界面包，kmod 模式下再加 `kmod-fwx`）缺任何一个都会直接终止并列出缺的符号，不会静默产出缺功能的固件。
+**配置校验是硬失败**：`REQUIRED_SYMS` 里的符号（`luci-compat`、`luci-theme-fanchmwrt`、`zh_Hans` 语言包、`libfwx_common`、`fwxd`、1 个界面包，kmod 模式下再加 `kmod-fwx`）缺任何一个都会直接终止并列出缺的符号，不会静默产出缺功能的固件。
 
 ---
 
@@ -545,7 +612,15 @@ v3 还处理了两件容易漏的事：
 │   ├── fwxd/                                    # 24.10.4 缺的两个接口（自己写的）
 │   │   ├── fwx_firewall.c / .h                  # get/set_firewall（移植自 25.12，逻辑未改）
 │   │   └── fwx_ext_compat.c                     # 引导状态/历史流量/白名单/每日汇总/家长控制（自研）
-│   └── fullconenat-nft/                         # fw4 的 fullcone 表达式内核模块（搬自 25.12）
+│   ├── fullconenat-nft/                         # fw4 的 fullcone 表达式内核模块（搬自 25.12）
+│   └── ui/                                      # 智能控制台（Vue）+ 壳 + 门禁工具
+│       ├── src/                                 # 10 个页面组件 + api.js + styles.css（作用域样式）
+│       ├── dist/                                # 构建产物（入库；build.sh 直接取用）
+│       ├── shell/page.htm                        # 视图片段（header 占位 + #fwx-app + bundle）
+│       ├── shell/fwx_ui.lua                      # controller：1 分组 + 6 页面 
+│       ├── shell/menu-fanchmwrt.js               # 主题菜单（图标/折叠/移动端；已无模式切换）
+│       ├── acl.d/luci-app-fwx.json               # rpcd ACL（fwx.common + uci）
+│       └── tools/                                # 门禁：lua-compile / check-shell / check-luci-js
 ├── scripts/
 │   ├── build.sh
 │   ├── patch_kernel_extras.py                   # 锚点式插入 hnat / fwx / fwx.init 改动
@@ -560,7 +635,7 @@ v3 还处理了两件容易漏的事：
 |---|---|---|
 | MT798X-6.6-24.10 | `401e2ba1682314e48aabaa1af28d0e161aa58554` | 底座（RTL8372N / mt_wifi7 / HNAT） |
 | fanchmwrt | `9640f14b256065fd621de479b8d93762141504d3` | **24.10.4 分支**，fwx + fwxd + 主题 |
-| fanchmwrt-packages | `3c6ae7117843b46aa95b57d615874101d2db8700` | 17 个界面包，**与 fwxd 同期（2026-10-19）** |
+| fanchmwrt-packages | `3c6ae7117843b46aa95b57d615874101d2db8700` | 上游 17 个界面包；本仓库装 1 个（其余由智能控制台覆盖或不适用） |
 | rtl837x-gsw-driver | `a1650c6ac6e658b7ee7594ec8283d94205a001fe` | RTL8372N swconfig 驱动（-mod 变体必需） |
 | rtl837x-dsa-driver | `b14546dbeabf500c287a6ff7ce847919a02d4a26` | RTL8372N DSA 驱动（-dsa-mod 变体必需） |
 

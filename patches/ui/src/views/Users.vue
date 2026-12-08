@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { api, fmtB, fmtR, fmtUp } from '../api.js'
+import { api, fmtB, fmtR, fmtUp, asArr } from '../api.js'
 import AppIcon from '../components/AppIcon.vue'
 import Modal from '../components/Modal.vue'
 import Tabs from '../components/Tabs.vue'
@@ -11,15 +11,18 @@ const rows = ref([]), appMap = ref({}), err = ref('')
 const q = ref(''), onlyOnline = ref(false)
 const sel = ref(null), tab = ref('basic')
 const detail = ref({ daily: [], cats: [], topApps: [] })
+// 家长控制详情（vendor 终端详情里的同名页签）：{ status, af, mf, appfilter[], macfilter[] }
+const pc = ref({ status: '', af: 0, mf: 0, appfilter: [], macfilter: [] })
+const PC_TEXT = { mac_blocked: '命中上网黑名单', app_limited: '受应用过滤限制', unlimited: '未受管控' }
 const renameOpen = ref(false), renameVal = ref('')
 let timer
 
 async function load() {
 	try {
 		const [u, d] = await Promise.all([api.users(), api.dashboard().catch(() => null)])
-		rows.value = (u && (u.list || u.users)) || []
+		rows.value = asArr(u && (u.list || u.users))
 		const m = {}
-		const list = (d && d.active_app && d.active_app.list) || []
+		const list = asArr(d && d.active_app && d.active_app.list)
 		for (const a of list) {
 			if (!a || !a.mac) continue
 			const e = m[a.mac] || (m[a.mac] = { apps: [], urls: [] })
@@ -44,11 +47,37 @@ const appsOf = (u) => (appMap.value[u.mac] || {}).apps || []
 const urlOf = (u) => ((appMap.value[u.mac] || {}).urls || [])[0] || '--'
 const today = (u) => (Number(u.today_up_bytes) || 0) + (Number(u.today_down_bytes) || 0)
 
+// 家长控制详情里的展示辅助（字段口径来自 fwxd 的 get_parental_control_detail）
+const pcApps = (r) => {
+	const names = asArr(r && r.app_list).map((a) => (a && (a.name || a.id)) || '').filter(Boolean)
+	if (!names.length) return '全部应用'
+	return names.length > 6 ? names.slice(0, 6).join('、') + ' 等 ' + names.length + ' 个' : names.join('、')
+}
+const pcTime = (r) => {
+	const t = asArr(r && r.time_rules)
+	if (!t.length) return '全天'
+	return t.map((x) => (x.start_time || '?') + '-' + (x.end_time || '?')).join('，')
+}
+const pcToday = (r) => !!(r && r.today_status && Number(r.today_status.effective_today))
+const pcType = (r) => (r && r.match_type === 'blacklist'
+	? '上网黑名单'
+	: (Number(r && r.mode) === 2 ? '指定设备' : '所有设备'))
+
 function open(u) {
 	sel.value = u; tab.value = 'basic'
 	detail.value = { daily: [], cats: [], topApps: [] }
+	pc.value = { status: '', af: 0, mf: 0, appfilter: [], macfilter: [] }
+	api.parentalDetail(u.mac).then((r) => {
+		pc.value = {
+			status: (r && (r.pc_status || r.pc_status_key)) || '',
+			af: Number(r && r.af_whitelist) || 0,
+			mf: Number(r && r.mf_whitelist) || 0,
+			appfilter: asArr(r && r.appfilter_rules),
+			macfilter: asArr(r && r.macfilter_rules),
+		}
+	}).catch(() => { /* 家长控制不可用不影响其它页签 */ })
 	api.userDaily(u.mac).then((r) => {
-		const l = (r && r.list) || []
+		const l = asArr(r && r.list)
 		const todayRow = l[0] || {}
 		const cs = todayRow.category_seconds || {}
 		const CAT = { game: '游戏', video: '视频', chat: '聊天', shopping: '购物', music: '音乐' }
@@ -134,6 +163,7 @@ onUnmounted(() => clearInterval(timer))
 			{ id: 'app', label: 'APP统计' },
 			{ id: 'flow', label: '近30天流量' },
 			{ id: 'top', label: '今日常用APP' },
+			{ id: 'pc', label: '家长控制' },
 		]" />
 
 		<div v-if="tab === 'basic'" class="tab-pane">
@@ -161,7 +191,7 @@ onUnmounted(() => clearInterval(timer))
 			<div class="hint">官方该页为「今日 24 小时」；fwxd 无终端级逐小时接口，此处用近 30 天日流量代替</div>
 		</div>
 
-		<div v-else class="tab-pane">
+		<div v-else-if="tab === 'top'" class="tab-pane">
 			<table class="tbl">
 				<thead><tr><th>应用</th><th>时长</th></tr></thead>
 				<tbody>
@@ -172,6 +202,45 @@ onUnmounted(() => clearInterval(timer))
 				</tbody>
 			</table>
 			<div v-if="!detail.topApps.length" class="empty">今日暂无应用时长</div>
+		</div>
+		<div v-else-if="tab === 'pc'" class="tab-pane">
+			<div class="mini-kv">
+				<span>管控状态</span>
+				<b :class="pc.status === 'unlimited' || !pc.status ? 'net-ok' : 'net-bad'">{{ PC_TEXT[pc.status] || '未知' }}</b>
+				<span>应用过滤白名单</span><b>{{ pc.af ? '在名单内（不受应用过滤限制）' : '不在' }}</b>
+				<span>MAC 过滤白名单</span><b>{{ pc.mf ? '在名单内（不受 MAC 过滤限制）' : '不在' }}</b>
+			</div>
+
+			<h3 style="margin:16px 0 8px">应用过滤规则 <span class="tag">{{ pc.appfilter.length }} 条</span></h3>
+			<table class="tbl">
+				<thead><tr><th>规则</th><th>生效对象</th><th>受限应用</th><th>时段</th><th>今天</th></tr></thead>
+				<tbody>
+					<tr v-for="r in pc.appfilter" :key="'a' + r.rule_id">
+						<td>{{ r.rule_name || ('#' + r.rule_id) }}</td>
+						<td>{{ Number(r.mode) === 2 ? '指定设备' : '所有设备' }}</td>
+						<td class="ell" style="max-width:220px">{{ pcApps(r) }}</td>
+						<td class="mono">{{ pcTime(r) }}</td>
+						<td><span class="tag" :class="pcToday(r) ? 'ok' : ''">{{ pcToday(r) ? '生效中' : '不在时段' }}</span></td>
+					</tr>
+					<tr v-if="!pc.appfilter.length"><td colspan="5" class="empty">没有命中该终端的应用过滤规则</td></tr>
+				</tbody>
+			</table>
+
+			<h3 style="margin:16px 0 8px">MAC 过滤规则 <span class="tag">{{ pc.macfilter.length }} 条</span></h3>
+			<table class="tbl">
+				<thead><tr><th>规则</th><th>类型</th><th>时段</th><th>今天</th></tr></thead>
+				<tbody>
+					<tr v-for="r in pc.macfilter" :key="'m' + r.rule_id + (r.match_type || '')">
+						<td>{{ r.rule_name || ('#' + r.rule_id) }}</td>
+						<td>{{ pcType(r) }}</td>
+						<td class="mono">{{ r.match_type === 'blacklist' ? '全天' : pcTime(r) }}</td>
+						<td><span class="tag" :class="r.match_type === 'blacklist' || pcToday(r) ? 'bad' : ''">{{ r.match_type === 'blacklist' ? '已断网' : (pcToday(r) ? '生效中' : '不在时段') }}</span></td>
+					</tr>
+					<tr v-if="!pc.macfilter.length"><td colspan="4" class="empty">没有命中该终端的 MAC 过滤或黑名单规则</td></tr>
+				</tbody>
+			</table>
+
+			<div class="hint">数据来自 get_parental_control_detail：fwxd 从 uci 规则实时聚合，24.10 没有家长控制缓存，所以看到的就是当前生效的配置。</div>
 		</div>
 	</Modal>
 

@@ -1,6 +1,6 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { api } from '../api.js'
+import { api, asArr } from '../api.js'
 import Tabs from '../components/Tabs.vue'
 
 const tab = ref('blacklist')
@@ -11,13 +11,16 @@ const MAC = /^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/
 const tabs = [
 	{ id: 'blacklist', label: '上网黑名单' },
 	{ id: 'rules', label: 'MAC 过滤规则' },
+	{ id: 'adv', label: '高级设置' },
 ]
+// MAC 过滤的总开关（vendor 的 macfilter/advance 页只有这一个开关，接口 set_mac_filter_adv）
+const adv = ref({ enable: 0 })
 
 async function load() {
 	err.value = ''
 	try {
 		const r = await api.blacklist()
-		list.value = (r && r.list) || []
+		list.value = asArr(r && r.list)
 	} catch (e) { err.value = '加载失败：' + e.message }
 }
 async function loadRules() {
@@ -79,9 +82,23 @@ const timeText = (r) => {
 	if (tm === 3) return '限流 ' + (r.flow_limit || '--')
 	return '按时间段'
 }
+async function loadAdv() {
+	try {
+		const r = await api.macFilterAdv()
+		adv.value = { enable: Number(r && r.enable) || 0 }
+	} catch (e) { /* 接口不可用时不挡黑名单页 */ }
+}
+async function saveAdv(on) {
+	try {
+		await api.setMacFilterAdv(on)
+		adv.value = { enable: on ? 1 : 0 }
+		msg.value = on ? 'MAC 过滤已启用' : 'MAC 过滤已停用'
+	} catch (e) { err.value = '保存失败：' + e.message }
+}
 function changeTab(t) {
 	tab.value = t
 	if (t === 'rules') loadRules()
+	else if (t === 'adv') loadAdv()
 	else load()
 }
 onMounted(load)
@@ -113,7 +130,21 @@ onMounted(load)
 		</table>
 	</div>
 
-	<div v-else class="ds-card">
+		<div v-else-if="tab === 'adv'" class="ds-card">
+		<h3>高级设置</h3>
+		<div class="form-grid">
+			<label>启用 MAC 过滤</label>
+			<label class="switch">
+				<input type="checkbox" :checked="adv.enable === 1" @change="saveAdv($event.target.checked)" />
+				<span class="sl"></span>
+			</label>
+		</div>
+		<div class="hint">
+			对应 vendor「MAC 过滤 › 高级设置」里的唯一开关（set_mac_filter_adv）。关闭后规则与黑名单仍保留，只是不再下发内核。
+		</div>
+	</div>
+
+<div v-else class="ds-card">
 		<div style="display:flex;justify-content:space-between;align-items:center">
 			<h3>MAC 过滤规则 <span class="tag">{{ rules.length }} 条</span></h3>
 			<button class="btn" @click="reset(); showForm = true">新建规则</button>

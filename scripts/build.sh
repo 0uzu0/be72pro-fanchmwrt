@@ -6,8 +6,8 @@
 #   WORKDIR      构建工作目录（默认 $PWD/work）
 #   WITH_KMOD    1 = 编译 fwx.ko（默认），0 = 只出 UI+后端（保证能出固件）
 #   STYLE_CARDS  1 = 把标准页对齐 fwx 规范；0 = 保持主题原样（默认 0）
-#   STYLE_FWX    1 = fwx 页面改用主题变量（默认 1，跟随昼夜切换）；
-#                0 = 保持官方硬编码色（1:1 还原设计稿，但没有暗色）
+#   LOGIN_UI     1 = 用仓库自绘的登录页覆盖主题 sysauth.ut（默认 1）；
+#                0 = 保持 fanchmwrt 主题自带登录页
 #   ALL_KMODS    1 = 编译树里全部内核模块（默认），0 = 只编必要的（显著加快）
 #   SKIP_LINT    1 = 跳过第 0 步门禁（不建议：门禁只花几秒，能省掉 80 分钟白跑）
 #   JOBS         并行数（默认 nproc）
@@ -20,7 +20,8 @@ ROOT="$(cd "$HERE/.." && pwd)"
 WORKDIR="${WORKDIR:-$PWD/work}"
 WITH_KMOD="${WITH_KMOD:-1}"
 STYLE_CARDS="${STYLE_CARDS:-0}"
-STYLE_FWX="${STYLE_FWX:-1}"
+LOGIN_UI="${LOGIN_UI:-1}"
+# STYLE_FWX 已废弃：vendor fwx 页面全部下线，A 层桥接无对象（见 2.6.0 记录）
 JOBS="${JOBS:-$(nproc)}"
 
 RJ_REPO="https://github.com/RuijieNetworksCommunity/MT798X-6.6-24.10.git"
@@ -145,11 +146,19 @@ log "2/8 搬 fwx 包进源码树"
 # 不装 app-center / luci-app-fwx-network —— 用户要求普通模式直接删掉
 #   （网络设置页在网关模式下无用；fwxd 的 network API 保留，不影响其他页）。
 # 不装 fastnat —— 依赖 SFE 快速转发，锐捷这棵树用的是 HNAT，没有 SFE。
-APPS="luci-app-fwx-resources luci-app-fwx-dashboard luci-app-fwx-dashboard-setting \
-luci-app-fwx-user luci-app-fwx-user-record luci-app-fwx-appfilter luci-app-fwx-record \
-luci-app-fwx-record-whitelist luci-app-fwx-macfilter luci-app-fwx-mac-blacklist \
-luci-app-fwx-session-stat luci-app-fwx-traffic-stat luci-app-fwx-feature \
-luci-app-fwx-system"
+# 瘦身（五批，共下线 13 个与智能控制台重复的页面包）：所有界面都在智能控制台里，
+# 只剩 luci-app-fwx-system 一个包 —— 它已经不提供 vendor 页面，只是文件载体
+# （Vue bundle / 4 个 controller / ACL / 告警脚本）。
+#   第一批：record / record-whitelist / user-record / traffic-stat / mac-blacklist
+#   第二批：appfilter / macfilter / session-stat —— 等 Vue 补齐
+#          「应用过滤白名单 + 高级设置」「MAC 过滤高级设置」「会话统计」之后才删
+#   第三批：user —— 等 Vue 的终端详情补上「家长控制」页签之后才删
+#   第四批：feature / dashboard-setting —— 等 Vue 的「特征库」「系统设置」补齐之后才删
+# 这些页面的数据都走 fwx.common，删包不影响 uci 配置、rule_manager 和 fwxd。
+# 仍保留的两个都是为了放我们自己的文件，不是因为它们有页面：
+# 第五批：resources（只剩 common.css，vendor 页面都没了）与 dashboard（只剩 alias）
+#   也一起下掉，alias 控制器改由 system 包承载。
+APPS="luci-app-fwx-system"
 
 mkdir -p "$RJ/package/fcm"
 
@@ -192,20 +201,31 @@ if [ -d "$ROOT/patches/ui/dist" ]; then
 	mkdir -p "$UI_PKG/htdocs/luci-static/fwx-ui"
 	cp -rf "$ROOT/patches/ui/dist/." "$UI_PKG/htdocs/luci-static/fwx-ui/"
 	mkdir -p "$UI_PKG/luasrc/view/fwx_ui"
-	cp -f "$ROOT/patches/ui/shell/page.htm" "$UI_PKG/luasrc/view/fwx_ui/shell.htm"
+	# 视图片段（不是整页）：<%+header%> 由主题渲染顶栏/侧栏，页面只是 #maincontent 里的一块
+	cp -f "$ROOT/patches/ui/shell/page.htm" "$UI_PKG/luasrc/view/fwx_ui/page.htm"
 	mkdir -p "$UI_PKG/luasrc/controller"
 	cp -f "$ROOT/patches/ui/shell/fwx_ui.lua" "$UI_PKG/luasrc/controller/fwx_ui.lua"
-# 旧仪表盘入口 alias 到新控制台（消除二次跳转）
+	# 覆盖 vendor 的 fwx_system.lua：「系统配置」页已并入智能控制台，这里只留 alias
+	cp -f "$ROOT/patches/ui/shell/fwx_system.lua" "$UI_PKG/luasrc/controller/fwx_system.lua"
+# 旧仪表盘入口 aliasing 到新控制台的 dashboard 页（dashboard 包已下线，改由 system 包承载）
 cp -f "$ROOT/patches/ui/shell/fwx_dashboard.lua" \
-	"$RJ/package/luci-app-fwx-dashboard/luasrc/controller/fwx_dashboard.lua"
+	"$UI_PKG/luasrc/controller/fwx_dashboard.lua"
 	echo "  Vue 前端已并入（$(du -sk "$UI_PKG/htdocs/luci-static/fwx-ui" | cut -f1)KB）"
 else
 	echo "  [x] 缺少 patches/ui/dist（先 cd patches/ui && npm i && npm run build）"
 	exit 1
 fi
 
-# 2a-4. 告警脚本 + cron 注册
-#   以前 patches/alert/fwx-alert.sh 没有任何安装点：install.sh 里
+# 2a-3d. rpcd ACL：/ubus 直连的授权文件
+#   官方结构（applications/luci-app-example/structure.md）要求每个 app 在
+#   root/usr/share/rpcd/acl.d/ 放一份 JSON；缺了它，非 root 账号调用 ubus 对象会直接
+#   "Access denied"。root 会话默认全放行，所以这个坑平时看不出来，但换个账号就全黑。
+ACL_DIR="$RJ/package/luci-app-fwx-system/root/usr/share/rpcd/acl.d"
+mkdir -p "$ACL_DIR"
+cp -f "$ROOT/patches/ui/acl.d/luci-app-fwx.json" "$ACL_DIR/luci-app-fwx.json"
+echo "  ACL 已装入 /usr/share/rpcd/acl.d/luci-app-fwx.json（fwx.common + uci）"
+
+# 2a-4. 告警脚本 + cron 注册#   以前 patches/alert/fwx-alert.sh 没有任何安装点：install.sh 里
 #   `if [ -f /usr/bin/fwx-alert ]` 永远是假分支，docs 和 LuCI 页面却都宣称告警可用。
 #   装进 system 包（root/ 目录会被 luci.mk 的 `cp -pR root/* $(1)/` 原样带进 ipk）。
 ALERT_PKG="$RJ/package/luci-app-fwx-system"
@@ -216,25 +236,30 @@ cp -f "$ROOT/patches/alert/95-fwx-alert" "$ALERT_PKG/root/etc/uci-defaults/95-fw
 chmod 0755 "$ALERT_PKG/root/usr/bin/fwx-alert" "$ALERT_PKG/root/etc/uci-defaults/95-fwx-alert"
 echo "  告警脚本已装入 /usr/bin/fwx-alert（cron 由 uci-defaults 注册）"
 
-# 2a-3b2. 主题菜单 JS（模式切换分段胶囊 + 简易模式单入口白名单；样式已内嵌）
+# 2a-3b2. 主题菜单 JS（图标 / 折叠 / 移动端菜单；P3 起不再有简易-高级双模式，也不再改写白名单）
 cp -f "$ROOT/patches/ui/shell/menu-fanchmwrt.js" \
 	"$RJ/package/fcm/luci-theme-fanchmwrt/htdocs/luci-static/resources/menu-fanchmwrt.js"
-echo "  主题菜单已替换（简易/高级分段切换 + 单入口）"
+echo "  主题菜单已替换（单菜单，无模式切换）"
 
-# 2a-3c. 主题菜单白名单只留「智能控制台」（简易模式单入口；高级模式原生菜单不变）
-python3 - "$RJ/package/fcm/luci-theme-fanchmwrt/htdocs/luci-static/resources/menu-fanchmwrt.js" <<'PYMENU'
-import re, sys
-p = sys.argv[1]
-try:
-    s = open(p, encoding="utf-8").read()
-except Exception:
-    sys.exit(0)
-m = re.search(r"const basicMenus = \[[^\]]*\]", s, re.S)
-if m:
-    s = s[:m.start()] + 'const basicMenus = ["fwx_ui"]' + s[m.end():]
-    open(p, "w", encoding="utf-8").write(s)
-    print("  [+] 简易模式菜单白名单 -> 仅 fwx_ui")
-PYMENU
+# 2a-3b3. 登录页（默认用仓库自绘的那张，LOGIN_UI=0 可回退到主题自带）
+#   装到设备后是 /usr/share/ucode/luci/template/themes/fanchmwrt/sysauth.ut
+#   （luci.mk 把包里的 ucode/ 整个装到 /usr/share/ucode/luci/）
+#   字段与提交地址保持不变：luci_username / luci_password / POST 当前 URL。
+#
+#   ⚠ 登录页语法错 = 页面 500 = 后台进不去。出错时 SSH 进路由器执行：
+#       rm -f /usr/share/ucode/luci/template/themes/fanchmwrt/sysauth.ut
+#       cp /rom/usr/share/ucode/luci/template/themes/fanchmwrt/sysauth.ut \
+#          /usr/share/ucode/luci/template/themes/fanchmwrt/sysauth.ut
+#     （/rom 是只读的 squashfs 层，原始文件一直在；也可 LOGIN_UI=0 重新构建）
+#   scripts/lint_all.py 的 [ucode] 门禁会检查块配对、语句嵌套、注释里的定界符，
+#   以及登录页必备的三个字段/属性。
+if [ "$LOGIN_UI" = "1" ]; then
+	cp -f "$ROOT/patches/ui/shell/login.ut" \
+		"$RJ/package/fcm/luci-theme-fanchmwrt/ucode/template/themes/fanchmwrt/sysauth.ut"
+	echo "  登录页已覆盖（自绘卡片；LOGIN_UI=0 可回退）"
+else
+	echo "  [skip] 登录页保持主题自带（LOGIN_UI=0）"
+fi
 
 # 2a-1. kmod-oaf 必须排除 —— 它会和 fwx.ko 死磕
 #   oaf.ko 由树里的 open-app-filter 包提供（build 目录 open-app-filter-*/oaf/src），
@@ -284,16 +309,9 @@ python3 "$ROOT/scripts/check_c_sanity.py" \
 	"$RJ/package/fcm/fwxd/src/fwx_firewall.c" \
 	|| { printf '\n\033[1;31m[FATAL] 扩展源码机械审查未通过 —— 上面列出的问题会直接让编译失败\033[0m\n'; exit 1; }
 
-# 样式桥接 A（默认关闭）：把 fwx 页面的硬编码色换成主题变量。
-# 关的原因：官网 UI 就是这套硬编码色（#10b981 保存 / #007bff 编辑 / #ff4444 删除 /
-# #2196F3 开关 / #e5e7eb 描边 / 卡片 transparent），换成主题变量反而偏离 1:1。
-# 只有想让 fwx 页面随主题换色时才 STYLE_FWX=1。
-if [ "$STYLE_FWX" = "1" ]; then
-	python3 "$ROOT/scripts/style_bridge.py" --fwx "$RJ" \
-		|| warn "fwx 样式桥接未应用"
-else
-	echo "  [skip] fwx 页面配色（STYLE_FWX=0，保持官方 1:1）"
-fi
+# 样式桥接 A 已下线：它改的是 luci-app-fwx-resources 里 common.css 的配色，
+# 而 vendor 的 fwx 页面在 2.6.0 全部下线（智能控制台自带作用域样式）。
+# 保留 B 层（STYLE_CARDS）给锐捷保留的原生页做视觉统一。
 
 # 样式桥接 B（默认开启）：按 fwx 页面骨架重写标准页的表现层。
 # 骨架取自 fwx 真实页面（.fwx-form-card / .form-title / .form-row / .switch），
@@ -426,19 +444,7 @@ REQUIRED_SYMS=(
 	CONFIG_PACKAGE_luci-theme-fanchmwrt
 	CONFIG_PACKAGE_libfwx_common
 	CONFIG_PACKAGE_fwxd
-	CONFIG_PACKAGE_luci-app-fwx-resources
-	CONFIG_PACKAGE_luci-app-fwx-dashboard
-	CONFIG_PACKAGE_luci-app-fwx-dashboard-setting
-	CONFIG_PACKAGE_luci-app-fwx-user
-	CONFIG_PACKAGE_luci-app-fwx-user-record
-	CONFIG_PACKAGE_luci-app-fwx-appfilter
-	CONFIG_PACKAGE_luci-app-fwx-record
-	CONFIG_PACKAGE_luci-app-fwx-record-whitelist
-	CONFIG_PACKAGE_luci-app-fwx-macfilter
-	CONFIG_PACKAGE_luci-app-fwx-mac-blacklist
-	CONFIG_PACKAGE_luci-app-fwx-session-stat
-	CONFIG_PACKAGE_luci-app-fwx-traffic-stat
-	CONFIG_PACKAGE_luci-app-fwx-feature
+
 	CONFIG_PACKAGE_luci-app-fwx-system
 	CONFIG_PACKAGE_kmod-nft-fullcone
 )

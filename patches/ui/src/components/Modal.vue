@@ -17,7 +17,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 <template>
 	<Teleport to="body">
-		<div v-if="open" class="modal-mask" @click.self="emit('close')">
+		<div v-if="open" class="fwx-portal" @click.self="emit('close')">
 			<div class="modal" :style="{ maxWidth: width + 'px' }" role="dialog" aria-modal="true">
 				<div class="modal-hd">
 					<h3>{{ title }}</h3>

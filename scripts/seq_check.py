@@ -7,6 +7,18 @@ BE72 = os.getcwd()
 FCM = "../work/fcm2410/package/fcm"
 PKG = "../work/pkgs2512"
 RJ = os.path.join(os.environ.get("TEMP", "/tmp"), "simseq")
+
+# 这是「按 build.sh 顺序干跑一遍」的本地脚本，需要先把上游源码树拉到 ../work/。
+# 树不在时给一句人话就退出，别甩一屏 traceback（本机/CI 都不会有这棵树）。
+if not (os.path.isdir(FCM) and os.path.isdir(PKG)):
+    print("== seq_check 跳过 ==")
+    print("  需要上游源码树：")
+    print("    %s" % os.path.abspath(FCM))
+    print("    %s" % os.path.abspath(PKG))
+    print("  先按 README「本地构建」准备 $WORKDIR，或直接跑 CI 的全量构建。")
+    print("  语法/模板/壳层面的门禁不受影响：python scripts/lint_all.py")
+    sys.exit(0)
+
 if os.path.exists(RJ):
     shutil.rmtree(RJ)
 
@@ -24,11 +36,8 @@ step("2/8 搬 fwx 生态 + APPS 循环")
 os.makedirs(RJ + "/package/fcm", exist_ok=True)
 for m in ["libfwx_common", "fwxd", "fwx", "luci-theme-fanchmwrt"]:
     shutil.copytree(f"{FCM}/{m}", RJ + "/package/fcm/" + m)
-APPS = ["luci-app-fwx-resources", "luci-app-fwx-dashboard", "luci-app-fwx-dashboard-setting",
-        "luci-app-fwx-user", "luci-app-fwx-user-record", "luci-app-fwx-appfilter",
-        "luci-app-fwx-record", "luci-app-fwx-record-whitelist", "luci-app-fwx-macfilter",
-        "luci-app-fwx-mac-blacklist", "luci-app-fwx-session-stat", "luci-app-fwx-traffic-stat",
-        "luci-app-fwx-feature", "luci-app-fwx-system", "luci-app-fwx-firewall"]
+# 与 scripts/build.sh 的 APPS 保持一致（P4 起 9 个：下线的 5 个页面包已由智能控制台覆盖）
+APPS = ["luci-app-fwx-system"]   # 2.6.0 起只剩载体包，vendor 页面全部下线
 for a in APPS:
     src = f"{PKG}/{a}"
     check(os.path.isdir(src), f"fanchmwrt-packages 里存在 {a}")
@@ -48,15 +57,14 @@ check(os.path.isfile(RJ + "/package/fcm/luci-app-fwx-system/luasrc/controller/fw
 check(os.path.isfile(RJ + "/package/fcm/luci-app-fwx-system/luasrc/controller/fwx_accel.lua"),
       "accel controller 已并入（页面由 Vue 接管）")
 
-# ===== 2a-4 菜单注入 =====
-step("2a-4 普通模式菜单注入（依赖 vendor menu-fanchmwrt.js 已拷入）")
+# ===== 2a-3b2 菜单 JS 覆盖 =====
+step("2a-3b2 主题菜单整文件覆盖（2.6.0 起没有模式白名单了）")
 mjs = RJ + "/package/fcm/luci-theme-fanchmwrt/htdocs/luci-static/resources/menu-fanchmwrt.js"
 check(os.path.isfile(mjs), "vendor menu-fanchmwrt.js 已拷入")
+shutil.copyfile("patches/ui/shell/menu-fanchmwrt.js", mjs)
 t = open(mjs, encoding="utf-8").read()
-check(t.count("'fwx_user_record',") == 1, "sed 注入锚点唯一")
-t2 = t.replace("'fwx_user_record',", "'fwx_user_record',\n\t\t\t'fwx_accel',")
-check(t2.count("'fwx_accel',") == 1, "注入后 basicMenus 含 fwx_accel")
-open(mjs, "w", encoding="utf-8").write(t2)
+check("getMenuCategory" not in t, "覆盖后菜单 JS 不含 getMenuCategory")
+check("basicMenus" not in t, "覆盖后菜单 JS 不含 basicMenus 白名单")
 
 # ===== patch_fwxd_ext.py =====
 step("2b patch_fwxd_ext.py（fwxd 树）")

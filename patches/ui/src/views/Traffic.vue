@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { api, fmtB } from '../api.js'
+import { api, fmtB, asArr } from '../api.js'
 import Tabs from '../components/Tabs.vue'
 import AreaChart from '../components/AreaChart.vue'
 import StackBars from '../components/StackBars.vue'
@@ -18,7 +18,7 @@ async function load() {
 			api.dailyTopUsers(),
 		])
 		day.value = d; month.value = m
-		top.value = (t && t.users) || []
+		top.value = asArr(t && t.users)
 		const nowUp = Number(d && d.total_up_bytes) || 0
 		const nowDown = Number(d && d.total_down_bytes) || 0
 		if (last) {
@@ -34,7 +34,7 @@ async function load() {
 }
 
 const hourly = computed(() => {
-	const h = (day.value && day.value.hourly_traffic) || []
+	const h = asArr(day.value && day.value.hourly_traffic)
 	const m = {}
 	for (const x of h) {
 		const hr = Number(x.hour)
@@ -46,7 +46,7 @@ const hourly = computed(() => {
 	return out
 })
 const daily = computed(() => {
-	const l = (month.value && month.value.list) || []
+	const l = asArr(month.value && month.value.list)
 	return l.map((x) => ({
 		label: (x.date_str || x.date || '').slice(5),
 		up: Number(x.up_bytes) || 0,

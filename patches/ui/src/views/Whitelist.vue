@@ -1,6 +1,6 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { api } from '../api.js'
+import { api, asArr } from '../api.js'
 import Tabs from '../components/Tabs.vue'
 import Pager from '../components/Pager.vue'
 
@@ -18,7 +18,7 @@ async function load() {
 	err.value = ''
 	try {
 		const r = await api.whitelist({ page: page.value, page_size: 20 })
-		list.value = (r && r.list) || []
+		list.value = asArr(r && r.list)
 		pages.value = Number(r && r.total_page) || 1
 		total.value = Number(r && r.total_num) || list.value.length
 	} catch (e) { err.value = '加载失败：' + e.message }
@@ -27,7 +27,7 @@ async function loadMf() {
 	err.value = ''
 	try {
 		const r = await api.macWhitelist()
-		mfList.value = (r && r.list) || []
+		mfList.value = asArr(r && r.list)
 	} catch (e) { err.value = '加载失败：' + e.message }
 }
 async function add() {

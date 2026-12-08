@@ -102,16 +102,28 @@ put_ui() {
 	cp -R "$DIST/." "$ui/"
 	rm -f "$ui"/*.map
 	mkdir -p "$root/usr/lib/lua/luci/view/fwx_ui" "$root/usr/lib/lua/luci/controller"
-	cp -f "$SHELL_DIR/page.htm" "$root/usr/lib/lua/luci/view/fwx_ui/shell.htm"
+	# 2.6.0 起 controller 渲染的是 fwx_ui/page（视图片段），不再叫 shell.htm
+	cp -f "$SHELL_DIR/page.htm" "$root/usr/lib/lua/luci/view/fwx_ui/page.htm"
 	cp -f "$SHELL_DIR/fwx_ui.lua" "$root/usr/lib/lua/luci/controller/fwx_ui.lua"
+	# rpcd ACL（fwx.common + uci）：UI-only 发布也带上，老基础包里通常没有这一份
+	if [ -f "$REPO/patches/ui/acl.d/luci-app-fwx.json" ]; then
+		mkdir -p "$root/usr/share/rpcd/acl.d"
+		cp -f "$REPO/patches/ui/acl.d/luci-app-fwx.json" "$root/usr/share/rpcd/acl.d/luci-app-fwx.json"
+	fi
 }
 
-# 主题包：菜单 JS（分段胶囊 + 简易模式单入口白名单）
+# 主题包：菜单 JS（图标/折叠/移动端；2.6.0 起已无模式切换）+ 登录页
 put_menu() {
-	local root="$1" t
+	local root="$1" t lp
 	t="$(find "$root" -name menu-fanchmwrt.js -type f | head -1)"
 	[ -n "$t" ] || die "主题包内找不到 menu-fanchmwrt.js"
 	cp -f "$SHELL_DIR/menu-fanchmwrt.js" "$t"
+
+	# 登录页：主题包里一定有 sysauth.ut（ucode 模板），就地覆盖
+	lp="$(find "$root" -name sysauth.ut -type f | head -1)"
+	if [ -n "$lp" ] && [ -f "$SHELL_DIR/login.ut" ]; then
+		cp -f "$SHELL_DIR/login.ut" "$lp"
+	fi
 }
 
 # system 包：告警脚本 + cron 注册。

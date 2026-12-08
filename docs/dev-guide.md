@@ -18,23 +18,23 @@ patches/
   alert/fwx-alert.sh     告警推送脚本（cron 每 5 分钟，ntfy）
   fullconenat-nft/       nft FullCone 内核模块
   ui/                    ★ 前端的一切（应用 + 壳 + 入口）
-    src/api.js           所有 API（ubus JSON-RPC 直连，不经 controller）
+    src/api.js           所有 API（优先 L.rpc，回退 /ubus 直连）
     src/views/*.vue      10 个页面
-    src/styles.css       令牌 + 组件样式
-    src/Login.vue        登录页
-    dist/                构建产物（入库，build.sh 直接取用）
+    src/styles.css       令牌 + 组件样式（全部作用域在 #fwx-app 内）
+    dist/                构建产物（入库，单入口 app.js + app.css；登录页由主题提供）
     shell/               ★ 所有「壳」与入口
-      page.htm           简易模式页面容器（div + 2 个 script）
-      login.ut           登录页容器（ucode 模板，装到主题包路径）
-      fwx_ui.lua         controller（一个 entry）
-      menu-fanchmwrt.js  vendor 主题菜单的修补（分段胶囊 + 单入口白名单）
+      page.htm           页面视图片段（header 占位 + #fwx-app + bundle）
+      login.ut           登录页（覆盖主题 sysauth.ut；LOGIN_UI=0 可回退到主题自带）
+      fwx_ui.lua         controller（1 个分组 + 6 个页面 entry）
+      menu-fanchmwrt.js  vendor 主题菜单的修补（图标 / 折叠 / 移动端）
+      tools/             门禁：lua-compile（模板 Lua）/ check-shell（跑 controller+模板）/ check-luci-js
 docs/
   ui-redesign.html       最初的设计稿（参考）
   project-review.md      项目评估与整改记录
   dev-guide.md           本文件
 ```
 
-**架构要点**：简易模式的全部数据走 `POST /ubus`（JSON-RPC，session 取自 `window.L.env.sessionid`），**不经过任何自建 controller**；高级模式是原生 LuCI，不做任何覆盖。
+**架构要点（2.6.0 起）**：只有一套 UI —— LuCI 主题负责顶栏/侧栏/深浅色，Vue 只是每个页面里的一块内容。数据优先走 LuCI 官方的 `L.rpc`，回退 `POST /ubus`（四段式报文）。页面注册在 `luci.controller.fwx_ui`，每个 entry 渲染同一个视图片段并传 `view` 名。
 
 ## 二、改前端页面（最常用）
 
@@ -56,7 +56,6 @@ python3 scripts/seq_check.py     # 时序检查
 **生成离线预览**（给自己/他人看效果）：
 ```bash
 npx vite build --config vite.preview.config.js     # 页面预览
-npx vite build --config vite.login.config.js       # 登录页预览
 # 再把 dist-preview/mock.js + css 内联进单文件 HTML（见历史提交里的做法）
 ```
 

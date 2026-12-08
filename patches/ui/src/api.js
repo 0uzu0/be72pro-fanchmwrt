@@ -1,5 +1,5 @@
-// ubus JSON-RPC 直连：完全绕开 LuCI controller / CBI / XHR
-// session 来自 page.htm 注入的 window.__FWX.sid（薄壳里没有 window.L，别指望它）
+// ubus JSON-RPC：优先走 LuCI 官方的 rpc（luci.js），拿不到就退回 fetch 直连 /ubus。
+// session 取自 page.htm 注入的 window.__FWX.sid（与 luci.js 的 env.sessionid 同源）。
 const SID = () => (window.__FWX && window.__FWX.sid) ||
 	(window.L && window.L.env && window.L.env.sessionid) || ''
 
@@ -11,19 +11,80 @@ const UBUS_MSG = {
 // fwxd 的统一信封：{"code":2000,"data":{...}}，2000 = API_CODE_SUCCESS
 const API_CODE_SUCCESS = 2000
 
-export async function call(object, method, params) {
+let rpcSeq = 1
+
+// 报文形状必须是四段式 [session, object, method(字符串), params(对象)]：
+// uhttpd ubus.c:parse_call_params() 的 data_policy 是 STRING/STRING/STRING/TABLE，
+// 第三段写成对象 { method, params } 时类型不符 → tb[2]=NULL → data.function 为空 →
+// 直接 goto error，而 err 的初值是 ERROR_PARSE → 前端收到 -32700 "Parse error"，
+// 表现为每个页面都「加载失败：Parse error」。走 L.rpc 时由 rpc.js 自己拼，同样不会错。
+function rpcFrame(object, method, params) {
+	return {
+		jsonrpc: '2.0', id: rpcSeq++, method: 'call',
+		params: [SID(), object, method, params || {}]
+	}
+}
+
+// luci.js 的 require('rpc') 在 LuCI 构造后几毫秒才就绪，这里最多等 800ms。
+// 只在「没有 LuCI 环境」时立刻放弃：本地 mock 预览（无 window.L、无 LuCI）、
+// 或页面挂在 LuCI 里但 header 还没把 L 建出来（正常情况几毫秒后就有）。
+let rpcWait = null
+function waitLuciRpc() {
+	if (window.L && window.L.rpc) return Promise.resolve(window.L.rpc)
+	const hasLuci = !!window.L || window.__FWX?.luci === 'ok'
+	if (!hasLuci) return Promise.resolve(null)
+	if (rpcWait) return rpcWait
+	rpcWait = new Promise((resolve) => {
+		const t0 = Date.now()
+		const tick = () => {
+			if (window.L && window.L.rpc) return resolve(window.L.rpc)
+			if (Date.now() - t0 > 800) { rpcWait = null; return resolve(null) }  // 超时后下次调用重试
+			setTimeout(tick, 40)
+		}
+		tick()
+	})
+	return rpcWait
+}
+
+// 两条传输路径都只负责「拿到原始 JSON-RPC 负载」，信封/错误码解析在下面 call() 里只写一遍。
+async function rpcPayload(object, method, params) {
+	const msg = rpcFrame(object, method, params)
+	const rpc = await waitLuciRpc()
+
+	if (rpc) {
+		try {
+			const res = await new Promise((resolve, reject) => {
+				try {
+					// 第三参 nobatch：一次调用一次请求，与直连路径的时序保持一致
+					rpc.call(msg, (r) => (r instanceof Error ? reject(r) : resolve(r)), true)
+				} catch (e) { reject(e) }
+			})
+			if (!res) throw new Error('LuCI 响应为空')
+			if (res.status === 403) throw new Error('会话已失效，请刷新页面重新登录')
+			if (!res.ok) throw new Error('HTTP ' + res.status)
+			return await res.json()
+		} catch (e) {
+			// 403 是真会话问题，直接上抛；其余传输层失败（例如 admin/ubus 基址探测还没完成、
+			// 或容器里没有 luci-static 资源）退回直连，别让首屏因竞态报「加载失败」。
+			if (/会话已失效/.test(String(e && e.message))) throw e
+			console.warn('[fwx] L.rpc 不可用，退回 /ubus 直连：', e)
+		}
+	}
+
 	const r = await fetch('/ubus', {
 		method: 'POST',
 		credentials: 'same-origin',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({
-			jsonrpc: '2.0', id: Date.now(), method: 'call',
-			params: [SID(), object, { method, params: params || {} }]
-		})
+		body: JSON.stringify(msg)
 	})
 	if (r.status === 403) throw new Error('会话已失效，请刷新页面重新登录')
 	if (!r.ok) throw new Error('HTTP ' + r.status)
-	const j = await r.json()
+	return await r.json()
+}
+
+export async function call(object, method, params) {
+	if (typeof method !== 'string') throw new Error('ubus 方法名必须是字符串（' + object + '）')
+	const j = await rpcPayload(object, method, params)
 	if (j.error) throw new Error(j.error.message || ('ubus 错误 ' + j.error.code))
 	if (!Array.isArray(j.result)) throw new Error('ubus 响应格式异常（' + object + '.' + method + '）')
 
@@ -67,6 +128,10 @@ export async function uciSetValues(config, section, type, values) {
 
 const fwx = (apiName, data) => call('fwx', 'common', { api: apiName, data: data || {} })
 
+// 列表守卫：`(x && x.list) || []` 在 x.list 是对象/字符串时兜不住，
+// 后面一个 .filter/.map/.length 就把整块内容区打成空白（看起来像「界面乱」而不是「报错」）。
+export const asArr = (v) => (Array.isArray(v) ? v : [])
+
 // app_ids 必须压缩成 "7" / "3-9" 这种字符串数组（与 appfilter.lua 的 compressAppIds 同算法）
 export const compressAppIds = (ids) => {
 	const arr = Array.from(new Set((ids || []).map((v) => parseInt(v, 10))
@@ -90,6 +155,18 @@ export const api = {
 	rename: (mac, nickname) => fwx('set_nickname', { mac, nickname }),
 	dailyTopUsers: () => fwx('get_daily_top_users'),
 	session: () => fwx('get_history_session'),
+	// 会话统计（5min / hour / day 三种窗口）：{minutes, current, avg, peak, list:[{value}|n]}
+	sessionStats: (range) => fwx('get_history_session', { range: range || '5min' }),
+	// 应用过滤：白名单与「启用」开关。这两个页面原本只在 vendor 包里（appfilter/whitelist、/advance），
+	// 契约取自 luci-app-fwx-appfilter 的 controller：add 传 mac_list 数组，del 传单个 mac，adv 只有 enable。
+	appfilterWhitelist: () => fwx('get_appfilter_whitelist'),
+	addAppfilterWhitelist: (mac) => fwx('add_appfilter_whitelist', { mac_list: [mac] }),
+	delAppfilterWhitelist: (mac) => fwx('del_appfilter_whitelist', { mac }),
+	appFilterAdv: () => fwx('get_app_filter_adv'),
+	setAppFilterAdv: (enable) => fwx('set_app_filter_adv', { enable: enable ? 1 : 0 }),
+	// MAC 过滤的「启用」开关（macfilter/advance 页只有这一个开关）
+	macFilterAdv: () => fwx('get_mac_filter_adv'),
+	setMacFilterAdv: (enable) => fwx('set_mac_filter_adv', { enable: enable ? 1 : 0 }),
 	// 终端上下线记录（审计页真正的记录源；get_history_session 只返回连接数数组）
 	userRecords: (p) => fwx('get_user_records', p || {}),
 	// 记录基础设置：五个可写字段（base_data_path 后端忽略，属兼容占位）
@@ -98,6 +175,9 @@ export const api = {
 	trafficStats: (days) => fwx('get_history_traffic_stats', { days: days || 1 }),
 	// 终端 30 天汇总：category_seconds（分类时长）+ top_apps（应用时长）
 	userDaily: (mac) => fwx('get_user_daily_summary', { mac }),
+	// 家长控制详情：fwxd 从 uci 规则实时聚合（24.10 没有家长控制缓存），
+	// 返回 { pc_status, pc_status_key, af_whitelist, mf_whitelist, appfilter_rules[], macfilter_rules[] }
+	parentalDetail: (mac) => fwx('get_parental_control_detail', { mac }),
 	recordBase: () => fwx('get_record_base'),
 	setRecordBase: (d) => fwx('set_record_base', d),
 	whitelist: (p) => fwx('get_record_whitelist', p || {}),
@@ -148,6 +228,20 @@ export const api = {
 	customClasses: () => fwx('get_custom_feature_class_list'),
 	customSave: (app_list) => fwx('set_custom_feature', { app_list }),
 	system: () => fwx('get_system_base_info'),
+	// 系统配置（vendor 的 fwx_advance/system 页）：只三项
+	//   lan_ifname 终端识别用的 LAN 接口名 / tcp_rst 过滤时是否发 RST / theme_mode 主题深浅
+	// 注意 setter 的负载必须包一层 { fwx: {...} }，这是 vendor controller 里的写法。
+	systemCfg: () => fwx('get_system_info'),
+	setSystemCfg: (cfg) => fwx('set_system_info', {
+		fwx: {
+			lan_ifname: String((cfg && cfg.lan_ifname) || 'br-lan'),
+			tcp_rst: Number(cfg && cfg.tcp_rst) ? 1 : 0,
+			theme_mode: Number(cfg && cfg.theme_mode) ? 1 : 0,
+		},
+	}),
+	// 仪表板配置（vendor 的 fwx_advance/dashboard_setting 页）：只有 monitor_device 一项
+	dashboardCfg: () => fwx('get_dashboard_param'),
+	setDashboardCfg: (mac) => fwx('set_dashboard_param', { monitor_device: String(mac || '') }),
 }
 
 // 格式化工具

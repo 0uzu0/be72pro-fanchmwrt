@@ -26,6 +26,28 @@ DIST = os.path.join(UI, "dist")
 fails = []
 warns = []
 
+# 不参与门禁的目录：npm 依赖、git 元数据、缓存
+SKIP_DIRS = {"node_modules", ".git", "__pycache__", "dist-preview", ".vite"}
+# Vue 内置组件，不需要 import
+VUE_BUILTIN = {"Teleport", "Transition", "TransitionGroup", "KeepAlive",
+               "Suspense", "Component", "Slot"}
+
+
+def src_files(*patterns):
+    """glob 但不进 node_modules 等目录。
+
+    以前 `patches/**/*.sh` 会把 node_modules 里的脚本一起 bash -n（fengari 依赖的
+    readline-sync 就带一个 read.sh），CI 上 npm ci 之后文件数会莫名其妙变多。
+    """
+    out = []
+    for pat in patterns:
+        for p in glob.glob(pat, recursive=True):
+            parts = os.path.normpath(p).replace("\\", "/").split("/")
+            if any(s in SKIP_DIRS for s in parts):
+                continue
+            out.append(p)
+    return sorted(set(out))
+
 
 def have(cmd):
     return shutil.which(cmd) is not None
@@ -103,10 +125,10 @@ def check_shell():
     的脚本完全没有语法门禁 —— project-review.md 的 A3 事故（rule_manager 多了个
     end，一个月没运行过）就是这一类。
     """
-    files = sorted(set(
-        glob.glob(os.path.join(ROOT, "scripts", "*.sh")) +
-        glob.glob(os.path.join(ROOT, "patches", "**", "*.sh"), recursive=True)
-    ))
+    files = src_files(
+        os.path.join(ROOT, "scripts", "*.sh"),
+        os.path.join(ROOT, "patches", "**", "*.sh"),
+    )
     if not have("bash"):
         print("  [sh] %d 个（无 bash，跳过）" % len(files))
         return
@@ -121,11 +143,29 @@ def check_shell():
 
 # ------------------------------------------------------------------ 3. lua
 def check_lua():
-    """lua 脚本 + LuCI Lua 模板（.htm 里的 <% %>）"""
-    files = sorted(glob.glob(os.path.join(ROOT, "patches", "**", "*.lua"), recursive=True))
-    pages = sorted(glob.glob(os.path.join(ROOT, "patches", "**", "*.htm"), recursive=True))
+    """lua 脚本 + LuCI Lua 模板（.htm 里的 <% %>）
+
+    没有 lua 解释器时不再直接放弃：改走 node + fengari（跑在 JS 里的 Lua 5.3）编译一遍。
+    fengari 是 patches/ui 的 devDependency，CI 跑过 npm ci 就有；本机没装则照旧跳过。
+    这条补的是历史盲区：模板里的 Lua 以前从未被检查过，而模板语法错一次就是整页 500
+    （见 docs/audit-fixes.md「登录页 500」）。
+    """
+    files = src_files(os.path.join(ROOT, "patches", "**", "*.lua"))
+    pages = src_files(os.path.join(ROOT, "patches", "**", "*.htm"))
     has_lua = have("lua")
     if not has_lua:
+        bridge = os.path.join(UI, "tools", "lua-compile.cjs")
+        if have("node") and os.path.exists(bridge):
+            r = run(["node", bridge] + files + pages)
+            out = [l for l in (r.stdout or "").splitlines() + (r.stderr or "").splitlines() if l.strip()]
+            if r.returncode == 2:
+                print("  [lua] %d 个脚本 + %d 个模板（未安装 fengari，跳过语法检查）"
+                      % (len(files), len(pages)))
+                return
+            if r.returncode != 0:
+                fails.extend(out[-10:] or ["模板/脚本 Lua 语法检查失败"])
+            print("  [lua] %d 个脚本 + %d 个模板（fengari 编译校验）" % (len(files), len(pages)))
+            return
         print("  [lua] %d 个脚本 + %d 个模板（无 lua 解释器，跳过语法检查）"
               % (len(files), len(pages)))
         return
@@ -157,7 +197,15 @@ def check_js():
         return
     for f in files:
         node_check(read(f), label=rel(f))
-    print("  [js] %d 个（node --check）" % len(files))
+    # LuCI 的 JS 类模块（顶层有 return）不能用 node --check，单独按 LuCI 的方式包一层校验
+    luci_js = src_files(os.path.join(UI, "shell", "*.js"))
+    if luci_js and have("node"):
+        tool = os.path.join(UI, "tools", "check-luci-js.cjs")
+        if os.path.exists(tool):
+            r = run(["node", tool] + luci_js)
+            if r.returncode != 0:
+                fails.extend([l for l in ((r.stderr or "") + (r.stdout or "")).splitlines() if l.strip()])
+    print("  [js] %d 个（node --check）+ %d 个 LuCI 类模块" % (len(files), len(luci_js)))
 
 
 # ------------------------------------------------------------------ 5. Vue
@@ -187,36 +235,119 @@ def check_vue():
                 fails.append("Vue 引用缺失 %s -> %s" % (rel(f), m.group(1)))
     print("  [vue] %d 个组件 / %d 个 script 块" % (len(files), n_script))
 
+    # 模板层：用 @vue/compiler-sfc 真编一遍。
+    # `[vue]` 只查脚本语法与 import 目标，`[dist]` 只比内容指纹 —— 两关都过但模板编译不过
+    # 的情况真的发生过（v-else 链被拆断，`npm run build` 直接失败而 lint 全绿）。
+    tpl_tool = os.path.join(UI, "tools", "check-vue-tpl.cjs")
+    if have("node") and os.path.exists(tpl_tool):
+        r = run(["node", tpl_tool] + files)
+        if r.returncode == 2:
+            print("  [tpl] 跳过（未安装 @vue/compiler-sfc）")
+        elif r.returncode != 0:
+            fails.extend([l for l in ((r.stderr or "") + (r.stdout or "")).splitlines() if l.strip()])
+        else:
+            print("  [tpl] %d 个模板编译通过" % len(files))
+
 
 # ------------------------------------------------------------------ 6. ucode 模板
-def check_ucode():
-    """ucode 模板（.ut）：标签配对 + if/for 闭合。
+src_holder = [None]
 
-    login.ut 这类页面一旦语法错，设备上就是「登录页 500 / 全站进不去」，
-    而且 CI 里没有 ucode 解释器可跑，只能做静态配对检查。
+UC_BLOCK_OPEN = {"#": "#}", "%": "%}", "{": "}}"}
+
+
+def ucode_blocks(src):
+    """按 ucode 模板语法切块：{# 注释 #} / {% 语句 %} / {{ 表达式 }}。
+
+    返回 ([(kind, content, line)], [错误])。规则与 ucode 解析器一致：找到开标记后
+    一直找到**第一个**对应结束符 —— 所以块里再出现开标记，会导致提前截断（和 LuCI
+    Lua 模板的 `<% %>` 是同一类坑，登录页踩了就是 500 + 进不去后台）。
     """
-    files = sorted(glob.glob(os.path.join(ROOT, "patches", "**", "*.ut"), recursive=True))
+    out, errs = [], []
+    i, n = 0, len(src_holder[0])
+    src = src_holder[0]
+    while i < n:
+        j = src.find("{", i)
+        if j < 0:
+            break
+        nxt = src[j + 1:j + 2]
+        close = UC_BLOCK_OPEN.get(nxt)
+        if close is None:
+            i = j + 1
+            continue
+        kind = {"#": "注释", "%": "语句", "{": "表达式"}[nxt]
+        line = src.count("\n", 0, j) + 1
+        k = src.find(close, j + 2)
+        if k < 0:
+            errs.append("第 %d 行的%s块没有结束符 %s" % (line, kind, close))
+            break
+        content = src[j + 2:k]
+        for bad in ("{#", "{%", "{{"):
+            if bad in content:
+                errs.append("第 %d 行的%s块里又出现 %s（会被提前截断）" % (line, kind, bad))
+        out.append((kind, content, line))
+        i = k + len(close)
+    return out, errs
+
+
+UC_OPENERS = {"if": "if", "for": "for", "while": "while", "function": "function", "try": "try"}
+UC_CLOSERS = {"endif": "if", "endfor": "for", "endwhile": "while",
+              "endfunction": "function", "endtry": "try"}
+
+
+def check_ucode():
+    """ucode 模板（.ut）：块配对 + 语句嵌套 + 提前截断 + 登录页必备字段。
+
+    为什么这么细：CI 里没有 ucode 解释器，而模板语法错一次就是「登录页 500、后台进不去」。
+    静态检查抓不到 ucode 语义错误，但能把最常见的三类挡住：
+      ① 块没闭合 / 块里又出现开标记（提前截断）
+      ② if/for/while/function/try 没配平
+      ③ sysauth.ut 少了用户名/密码字段（改了字段名 = 登录永远失败）
+    """
+    files = src_files(os.path.join(ROOT, "patches", "**", "*.ut"))
     for f in files:
         src = read(f)
-        for op, cl, name in (("{#", "#}", "注释"), ("{%", "%}", "语句"), ("{{", "}}", "表达式")):
-            if src.count(op) != src.count(cl):
-                fails.append("ucode %s: %s 不配对（%d 开 / %d 闭）"
-                             % (rel(f), name, src.count(op), src.count(cl)))
-        stmts = re.findall(r"\{%(.*?)%\}", src, re.S)
-        depth = 0
-        for s in stmts:
-            s = s.strip()
-            if re.match(r"^(if|for|while)\b", s):
-                depth += 1
-            elif s.startswith(("endif", "endfor", "endwhile")):
-                depth -= 1
-                if depth < 0:
-                    fails.append("ucode %s: 多余的 %s" % (rel(f), s))
-                    depth = 0
-        if depth != 0:
-            fails.append("ucode %s: 有 %d 个未闭合的 if/for" % (rel(f), depth))
-    print("  [ucode] %d 个模板" % len(files))
+        src_holder[0] = src
+        blocks, errs = ucode_blocks(src)
+        for e in errs:
+            fails.append("ucode %s: %s" % (rel(f), e))
 
+        stack = []
+        for kind, content, line in blocks:
+            if kind != "语句":
+                continue
+            for stmt in re.split(r"[;\n]", content):
+                s = stmt.strip()
+                m = re.match(r"^(if|elif|else|endif|for|endfor|while|endwhile|"
+                             r"function|endfunction|try|catch|endtry)\b", s)
+                if not m:
+                    continue
+                kw = m.group(1)
+                if kw in UC_OPENERS:
+                    stack.append((UC_OPENERS[kw], line))
+                elif kw in ("elif", "else"):
+                    if not stack or stack[-1][0] != "if":
+                        fails.append("ucode %s: 第 %d 行的 %s 没有对应的 if" % (rel(f), line, kw))
+                elif kw == "catch":
+                    if not stack or stack[-1][0] != "try":
+                        fails.append("ucode %s: 第 %d 行的 catch 没有对应的 try" % (rel(f), line))
+                else:
+                    want = UC_CLOSERS[kw]
+                    if not stack or stack[-1][0] != want:
+                        fails.append("ucode %s: 第 %d 行的 %s 与栈顶不匹配（栈顶 %s）"
+                                     % (rel(f), line, kw, stack[-1][0] if stack else "空"))
+                    else:
+                        stack.pop()
+        for want, line in stack:
+            fails.append("ucode %s: 第 %d 行打开的 %s 没有闭合" % (rel(f), line, want))
+
+        # 登录页：装到设备上叫 sysauth.ut，仓库里叫 login.ut —— 统一按「含用户名输入框」判定
+        if f.endswith("sysauth.ut") or "luci_username" in src:
+            # 只查「表单属性」，且先把注释剥掉 —— 注释里提到字段名不算数
+            body = re.sub(r"\{#.*?#\}", "", src, flags=re.S)
+            for need in ('name="luci_username"', 'name="luci_password"', 'method="post"'):
+                if need not in body:
+                    fails.append("ucode %s: 登录页缺少 %s（登录会永远失败）" % (rel(f), need))
+    print("  [ucode] %d 个模板（块配对 / 语句嵌套 / 登录页字段）" % len(files))
 
 # ------------------------------------------------------------------ 7. dist 新鲜度
 def check_dist():
@@ -280,16 +411,66 @@ def check_nav():
     print("  [nav] %d 个视图 / %d 个已挂载" % (len(views), len(imported_names)))
 
 
+def check_components():
+    """每个视图模板里用到的大写标签（Vue 组件）必须在本文件 import 过。
+
+    `<script setup>` 下没 import 的标签会被编译成 resolveComponent()，运行时解析不到就
+    **原样当原生标签渲染成空元素**，只在控制台留一条 warning，页面上什么都不报。
+    AppFilter.vue 的 <Tabs> 就这么丢掉了整条页签栏（行为管理页只剩一半），
+    而当时的 check_nav 只校验「视图被 App.vue 挂载」，覆盖不到层内组件。
+    """
+    targets = (sorted(glob.glob(os.path.join(UI, "src", "views", "*.vue"))) +
+               sorted(glob.glob(os.path.join(UI, "src", "components", "*.vue"))) +
+               sorted(glob.glob(os.path.join(UI, "src", "*.vue"))))
+    n = 0
+    for f in targets:
+        src = read(f)
+        tpl = re.search(r"(?s)<template>(.*)</template>", src)
+        if not tpl:
+            continue
+        used = set(re.findall(r"<([A-Z][A-Za-z0-9]*)", tpl.group(1)))
+        imported = set(re.findall(r"import\s+([A-Z][A-Za-z0-9]*)\s+from", src))
+        # Vue 内置组件（<Teleport>/<Transition>…）不需要 import
+        missing = sorted(used - imported - VUE_BUILTIN)
+        n += 1
+        if missing:
+            fails.append("组件未 import %s: %s" % (rel(f), ", ".join(missing)))
+    print("  [cmp] %d 个文件" % n)
+
+
+def check_shell_page():
+    """把 Lua 壳真跑一遍：controller 的 index() + page.htm 的渲染（fengari 做 Lua VM）。
+
+    这一层是最容易「改错一行整页 500」的地方（历史事故：登录页 500、fwx_accel entry 404），
+    以前只做语法编译，跑不到「entry 数量对不对、模板渲染出什么」。
+    """
+    tool = os.path.join(UI, "tools", "check-shell.cjs")
+    if not (have("node") and os.path.exists(tool)):
+        print("  [shell] 跳过（无 node 或缺 tools/check-shell.cjs）")
+        return
+    r = run(["node", tool, ROOT])
+    out = [l for l in ((r.stdout or "") + "\n" + (r.stderr or "")).splitlines() if l.strip()]
+    if r.returncode == 2:
+        print("  [shell] 跳过（未安装 fengari）")
+        return
+    if r.returncode != 0:
+        fails.extend(out[-8:] or ["Lua 壳冒烟测试失败"])
+        return
+    print("  [shell] controller + 模板渲染")
+
+
 def main():
     print("== lint_all ==")
     check_python()
     check_shell()
     check_lua()
+    check_shell_page()
     check_js()
     check_vue()
     check_ucode()
     check_dist()
     check_nav()
+    check_components()
     for w in warns:
         print("  [warn] %s" % w)
     if fails:

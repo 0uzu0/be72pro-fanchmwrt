@@ -3,7 +3,7 @@
  controller `patches/accel/fwx_accel.lua` 里注册了 template("fwx_accel/accel")，
  但仓库里一直没有这个模板文件 —— 高级模式点「网络加速」直接 404。
  这里补上：只用 LuCI 原生 cbi 样式，不套 Vue、不套设计令牌，切到高级模式后观感不变。
- 注意：lint_all 会把每个 <% %> 块单独当 Lua 编译，所以不能跨块写 if/for。
+ 注意：lint_all 会把每个模板块单独当 Lua 编译，所以不能跨块写 if/for；注释里也不要出现块定界符（解析器会在第一个结束符处截断注释）。
 -%>
 <%+header%>
 <%

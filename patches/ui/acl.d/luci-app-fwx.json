@@ -1,0 +1,19 @@
+{
+	"luci-app-fwx": {
+		"description": "智能控制台：允许通过 ubus 调用 fwx（行为管理/审计/终端）接口与 uci",
+		"read": {
+			"ubus": {
+				"fwx": [ "common" ],
+				"uci": [ "get", "configs", "state" ],
+				"session": [ "access", "login" ],
+				"service": [ "list" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"fwx": [ "common" ],
+				"uci": [ "set", "add", "delete", "commit", "apply", "revert", "changes" ]
+			}
+		}
+	}
+}

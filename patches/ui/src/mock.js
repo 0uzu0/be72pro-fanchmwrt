@@ -111,8 +111,10 @@ const MAP = {
 window.fetch = async (url, opt = {}) => {
 	let body = {}
 	try { body = JSON.parse((opt && opt.body) || '{}') } catch (e) {}
-	const p = body.params && body.params[2]
-	const apiName = (p && p.method === 'common' && p.params && p.params.api) || ''
+	// 与真实 /ubus 同形：[sid, object, method(字符串), params(对象)]
+	const method = body.params && body.params[2]
+	const args = (body.params && body.params[3]) || {}
+	const apiName = (method === 'common' && args.api) || ''
 	const data = MAP[apiName] || {}
 	return { ok: true, status: 200, json: async () => ({ jsonrpc: '2.0', id: 1, result: [0, { code: 2000, data }] }) }
 }

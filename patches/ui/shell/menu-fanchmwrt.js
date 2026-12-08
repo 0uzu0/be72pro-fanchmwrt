@@ -84,7 +84,6 @@ return baseclass.extend({
 	render(tree) {
 		let node = tree;
 		let url = '';
-		this.renderModeMenu(tree);
 		this.renderCategoryNav(); 
 		this.renderBreadcrumb(tree);
 
@@ -119,109 +118,15 @@ return baseclass.extend({
 	},
 
 	renderCategoryNav() {
-		const savedCategory = localStorage.getItem('luci-menu-category') || 'basic';
-		
+		/* 合并后只有一套界面：不再有简易/高级分类，也不再给 <html> 打模式标记
+		   （那个 class 是给样式桥接层「高级模式让位」用的，现在没有高级模式了）。 */
 		const isWide = this.isWideScreen();
-		const isAdvanced = savedCategory === 'advanced';
-
-		/* 高级模式 = 原生 LuCI 外观：给 <html> 打标记，样式桥接层据此让位。 */
-		document.documentElement.classList.toggle('fwx-advanced', isAdvanced);
 
 		if (isWide) {
 			const titleText = 'FanchmWrt';
-			/* 高级模式不注入品牌块（原生 LuCI 顶栏没有品牌区）。 */
-			let brandElement = null;
-			if (!isAdvanced) {
-				brandElement = E('a', { 'class': 'top-navbar-brand', 'href': L.url('admin', 'fwx_dashboard') }, [
-					E('span', { 'class': 'top-navbar-title' }, [titleText])
-				]);
-				brandElement.addEventListener('click', function() {
-					localStorage.setItem('luci-menu-category', 'basic');
-				});
-			}
-			
-			const createModeItem = (category, title, href) => {
-				const item = E('li', {
-					'class': 'mode-item' + (savedCategory === category ? ' active' : ''),
-					'data-category': category
-				}, [
-					E('a', { 'href': href }, [
-						E('span', { 'class': 'mode-check' }, [
-							E('img', { 'src': '/luci-static/fanchmwrt/icons/fwx_check.png', 'alt': '' })
-						]),
-						E('span', { 'class': 'mode-title' }, [_(title)])
-					])
-				]);
-
-				item.querySelector('a').addEventListener('click', function() {
-					localStorage.setItem('luci-menu-category', category);
-				});
-
-				return item;
-			};
-
-			/* be72: 模式切换重新设计 —— 顶部显式分段胶囊「简易 | 高级」，
-			   替代原来的右上角 ⋮ 下拉菜单（用户在窄屏下根本发现不了）。
-			   高级模式不显示胶囊，改成一个纯文字入口，避免改动原生顶栏观感。 */
-			let modeSwitch;
-			if (isAdvanced) {
-				modeSwitch = E('a', { 'class': 'fwx-mode-link', 'href': L.url('admin', 'fwx_dashboard') }, ['简易模式']);
-				modeSwitch.addEventListener('click', function (ev) {
-					ev.preventDefault();
-					ev.stopPropagation();
-					localStorage.setItem('luci-menu-category', 'basic');
-					window.location.href = L.url('admin', 'fwx_dashboard');
-				});
-				if (!document.getElementById('fwx-mode-link-style')) {
-					const st = document.createElement('style');
-					st.id = 'fwx-mode-link-style';
-					st.textContent = [
-						'.fwx-mode-link{font-size:13px;color:inherit;opacity:.8;text-decoration:none}',
-						'.fwx-mode-link:hover{opacity:1;text-decoration:underline}'
-					].join('');
-					document.head.appendChild(st);
-				}
-			} else {
-			// 样式内嵌：不依赖 design-system（STYLE_CARDS 可为 0）
-			if (!document.getElementById('fwx-mode-style')) {
-				const st = document.createElement('style');
-				st.id = 'fwx-mode-style';
-				st.textContent = [
-					'.mode-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:10px;',
-					'background:rgba(127,127,127,.15);border:1px solid rgba(127,127,127,.2)}',
-					'.mode-seg .seg-item{border:0;background:transparent;padding:4px 10px;border-radius:8px;',
-					'font-size:12px;color:inherit;opacity:.75;cursor:pointer;white-space:nowrap}',
-					'.mode-seg .seg-item.active{background:var(--primary,#0a7cff);color:#fff;opacity:1}',
-					'@media(max-width:768px){.mode-seg .seg-item{padding:3px 8px;font-size:11px;}}'
-				].join('');
-				document.head.appendChild(st);
-			}
-
-			const modeSwitch = E('div', { 'class': 'mode-seg' }, [
-				E('button', {
-					'class': 'seg-item' + (savedCategory === 'basic' ? ' active' : ''),
-					'data-cat': 'basic',
-					'type': 'button'
-				}, ['简易']),
-				E('button', {
-					'class': 'seg-item' + (savedCategory === 'advanced' ? ' active' : ''),
-					'data-cat': 'advanced',
-					'type': 'button'
-				}, ['高级'])
+			const brandElement = E('a', { 'class': 'top-navbar-brand', 'href': L.url('admin', 'fwx_ui') }, [
+				E('span', { 'class': 'top-navbar-title' }, [titleText])
 			]);
-
-			modeSwitch.querySelectorAll('.seg-item').forEach(function (btn) {
-				btn.addEventListener('click', function (ev) {
-					ev.preventDefault();
-					ev.stopPropagation();
-					const cat = btn.getAttribute('data-cat');
-					localStorage.setItem('luci-menu-category', cat);
-					window.location.href = cat === 'basic'
-						? L.url('admin', 'fwx_dashboard')
-						: L.url('admin', 'status', 'overview');
-				});
-			});
-			}
 
 			const userMenu = E('div', { 'class': 'top-user-menu top-profile-menu' }, [
 				E('button', {
@@ -278,7 +183,7 @@ return baseclass.extend({
 
 			const topNavbarLeft = brandElement ? [brandElement] : [];
 			const topNavbarContent = E('div', { 'class': 'top-navbar-content' }, topNavbarLeft.concat([
-				E('div', { 'class': 'top-navbar-right' }, [modeSwitch, userMenu])
+				E('div', { 'class': 'top-navbar-right' }, [userMenu])
 			]));
 			const topNavbar = E('div', { 'class': 'top-navbar' }, [topNavbarContent]);
 
@@ -291,12 +196,7 @@ return baseclass.extend({
 			body.insertBefore(topNavbar, body.firstChild);
 		} else {
 			body.appendChild(topNavbar);
-		}
-		
-		setTimeout(() => {
-			this.switchCategory(savedCategory);
-		}, 100);
-		}
+		}		}
 	},
 	
 
@@ -357,56 +257,6 @@ return baseclass.extend({
 		}
 	},
 
-	switchCategory(category) {
-		
-		const isWide = this.isWideScreen();
-		if (!isWide) {
-			return;
-		}
-		
-		const navTabs = document.querySelector('.top-navbar .nav-tabs');
-		if (navTabs) {
-			const tabs = navTabs.querySelectorAll('li');
-			tabs.forEach(li => {
-			li.classList.remove('active');
-		});
-			const activeTab = navTabs.querySelector(`li[data-category="${category}"]`);
-		if (activeTab) {
-			activeTab.classList.add('active');
-		}
-		}
-
-		const modeItems = document.querySelectorAll('.top-user-dropdown .mode-item');
-		modeItems.forEach((item) => {
-			const isActive = item.getAttribute('data-category') === category;
-			item.classList.toggle('active', isActive);
-		});
-
-		const menuContainer = document.querySelector('#topmenu');
-		
-		if (menuContainer) {
-			const menuItems = Array.from(menuContainer.children).filter(child => child.tagName === 'LI');
-			menuItems.forEach(li => {
-			if (category === 'basic') {
-				if (li.classList.contains('menu-item-basic')) {
-					li.style.display = 'block';
-				} else if (li.classList.contains('menu-item-advanced')) {
-					li.style.display = 'none';
-				}
-			} else if (category === 'advanced') {
-				if (li.classList.contains('menu-item-basic')) {
-					li.style.display = 'none';
-				} else if (li.classList.contains('menu-item-advanced')) {
-					li.style.display = 'block';
-				}
-			}
-		});
-		}
-		
-		this.currentCategory = category;
-		localStorage.setItem('luci-menu-category', category);
-	},
-
 	isAlreadyRendered(tree, level, parentName) {
 
 		
@@ -450,19 +300,6 @@ return baseclass.extend({
 	},
 
 
-
-	getMenuCategory(menuName) {
-		const basicMenus = ["fwx_ui"];
-
-		const normalizedName = (menuName || '').toLowerCase();
-		const normalizedBasicMenus = basicMenus.map(m => m.toLowerCase());
-		
-		if (normalizedBasicMenus.includes(normalizedName)) {
-			return 'menu-item-basic';
-		} else {
-			return 'menu-item-advanced';
-		}
-	},
 
 	renderTabMenu(tree, url, level) {
 		level = level || 0;
@@ -546,10 +383,8 @@ return baseclass.extend({
 			const linkclass = (level === 0 && submenu.firstElementChild) ? 'menu' : '';
 			const linkurl = submenu.firstElementChild ? '#' : L.url(url, child.name);
 
-			const categoryClass = this.getMenuCategory(child.name);
 			const classParts = [];
 			if (subclass) classParts.push(subclass);
-			if (categoryClass) classParts.push(categoryClass);
 			const fullClass = classParts.join(' ');
 
 			const iconClass = level === 0 ? this.generateMenuIconClass(child.name) : '';
@@ -733,48 +568,6 @@ return baseclass.extend({
 		}
 
 		return ul;
-	},
-
-	renderModeMenu(tree) {
-		const ul = document.querySelector('#modemenu');
-		if (!ul) {
-			return;
-		}
-		ul.innerHTML = '';
-		const children = ui.menu.getChildren(tree);
-
-		const isWide = this.isWideScreen();
-		if (isWide) {
-			ul.style.display = 'none';
-		}
-
-		children.forEach((child, index) => {
-			const isActive = L.env.requestpath.length
-				? child.name === L.env.requestpath[0]
-				: index === 0;
-
-			if (!isWide) {
-				ul.appendChild(E('li', { 'class': isActive ? 'active' : '' }, [
-					E('a', { 'href': L.url(child.name) }, [ _(child.title) ])
-				]));
-			}
-
-			if (isActive) {
-
-				if (isWide) {
-				this.renderMainMenu(child, child.name);
-				} else {
-					this.renderMobileMenu(child, child.name);
-				}
-			}
-		});
-
-		if (!isWide && ul.children.length > 1)
-			ul.style.display = '';
-
-		setTimeout(() => {
-			this.autoExpandActiveMenu();
-		}, 100);
 	},
 
 	autoExpandActiveMenu() {

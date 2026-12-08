@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { api, fmtB, fmtR, fmtUp } from '../api.js'
+import { api, fmtB, fmtR, fmtUp, asArr } from '../api.js'
 import AreaChart from '../components/AreaChart.vue'
 import Donut from '../components/Donut.vue'
 import RingGauge from '../components/RingGauge.vue'
@@ -22,12 +22,12 @@ const memPct = computed(() => {
 	return t ? (u / t) * 100 : 0
 })
 const apps = computed(() => {
-	const list = (d.value && d.value.active_app && d.value.active_app.list) || []
+	const list = asArr(d.value && d.value.active_app && d.value.active_app.list)
 	const seen = new Map()
 	for (const a of list) if (a && a.name && !seen.has(a.name)) seen.set(a.name, a)
 	return Array.from(seen.values())
 })
-const hosts = computed(() => (d.value && d.value.active_host && d.value.active_host.list) || [])
+const hosts = computed(() => asArr(d.value && d.value.active_host && d.value.active_host.list))
 const ports = computed(() => ns.value.port_status || [])
 
 const chartPoints = computed(() => {
@@ -55,7 +55,7 @@ async function load() {
 			api.dashboard(), api.dailyTopUsers(), api.trafficStats(1).catch(() => null),
 		])
 		d.value = c
-		topUsers.value = (t && t.users) || []
+		topUsers.value = asArr(t && t.users)
 		if (tr) hourly.value = tr.hourly_traffic || []
 		const up = Number(flow.value.today_up) || 0, down = Number(flow.value.today_down) || 0
 		const now = Date.now()
@@ -81,7 +81,7 @@ async function loadCats() {
 	await Promise.all(top.map(async (u) => {
 		try {
 			const r = await api.userDaily(u.mac)
-			const today = ((r && r.list) || [])[0] || {}
+			const today = asArr(r && r.list)[0] || {}
 			const cs = today.category_seconds || {}
 			for (const k of Object.keys(cs)) sum[k] = (sum[k] || 0) + (Number(cs[k]) || 0)
 		} catch (e) {}

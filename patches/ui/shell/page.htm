@@ -1,21 +1,30 @@
 <%#
- 简易模式：薄壳（鉴权 + ubus 凭证注入，UI 由 Vue 全屏接管）
- 注意：Lua 模板里 ctx 不是全局变量，取 session 必须走 luci.dispatcher.context
+  智能控制台 · 视图片段
+
+  这是 LuCI 页面里的一块内容，不是整页：header 片段渲染主题的顶栏与侧栏，
+  footer 片段收尾。所以这里不需要（也不应该）再构造 window.L、再写一遍 html/body、
+  或者自己维护一套菜单 —— 那些都由主题负责。
+
+  controller 里每个 entry 调 luci.template.render("fwx_ui/page", { view = "..." })，
+  Vue 侧（src/App.vue）按 data-view 选组件挂载。
+
+  注意：模板注释里不能再出现百分号-尖括号的块定界符，LuCI 的解析器遇到第一个结束符
+  就会把剩下一半当正文吐出来（本文件曾踩过）。lint 现在会拦这一条。
 -%>
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>智能路由控制台</title>
-</head>
-<body style="margin:0">
+<%+header%>
+<%
+	-- view 由 controller 传进来；模板作用域里它就是全局
+	local view_name = view or "dashboard"
+	local sid = (luci.dispatcher.context or {}).authsession or ""
+-%>
 <script>
-	// 用 serialize_json 而不是手工拼引号：sid 里若有 ' 或 \ 会截断脚本、整页白屏
-	window.__FWX = { sid: <%=luci.util.serialize_json(luci.dispatcher.context.authsession or "")%> };
+	// sid 与视图名：Vue 侧不再自己构造 LuCI 实例，直接用本页已有的 window.L
+	window.__FWX = {
+		sid:  <%=luci.util.serialize_json(sid)%>,
+		view: <%=luci.util.serialize_json(view_name)%>
+	};
 </script>
-<div id="fwx-app"></div>
+<div id="fwx-app" data-view="<%=view_name%>"></div>
 <link rel="stylesheet" href="/luci-static/fwx-ui/assets/app.css">
 <script type="module" src="/luci-static/fwx-ui/assets/app.js"></script>
-</body>
-</html>
+<%+footer%>

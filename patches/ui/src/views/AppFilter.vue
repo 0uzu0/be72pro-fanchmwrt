@@ -1,6 +1,9 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
-import { api, compressAppIds } from '../api.js'
+import { api, compressAppIds, asArr } from '../api.js'
+// <script setup> 里不 import 就只是「未知元素」：<Tabs> 会被当成原生标签渲染成空，
+// 页签条整条消失（只剩默认 rules 页，切不到「活跃应用」），且控制台只有一条 warning。
+import Tabs from '../components/Tabs.vue'
 
 const tab = ref('rules')
 const rules = ref([]), live = ref([]), users = ref([])
@@ -8,6 +11,8 @@ const err = ref(''), msg = ref('')
 const name = ref(''), mode = ref(1), target = ref(''), filterQuic = ref(false)
 const enabled = ref(true), showForm = ref(false), editing = ref(null)
 const selectedApps = ref([])
+// 白名单与「启用」开关（原本只在 vendor 的 appfilter/whitelist、appfilter/advance 两页里）
+const wl = ref([]), wlMac = ref(''), adv = ref({ enable: 0 })
 const weekdays = ref([1, 2, 3, 4, 5, 6, 0]), start = ref('00:00'), end = ref('23:59')
 let timer
 
@@ -32,10 +37,10 @@ async function load() {
 		const [r, c, u] = await Promise.all([
 			api.appRules(), api.dashboard(), api.users({ flag: 2, page: 1, page_size: 200 }),
 		])
-		rules.value = (r && r.list) || []
-		users.value = (u && u.list) || []
+		rules.value = asArr(r && r.list)
+		users.value = asArr(u && u.list)
 		const seen = {}
-		live.value = ((c && c.active_app && c.active_app.list) || []).filter((a) => {
+		live.value = asArr(c && c.active_app && c.active_app.list).filter((a) => {
 			if (!a.name || seen[a.name]) return false
 			seen[a.name] = 1
 			return true
@@ -139,6 +144,47 @@ async function loadApps() {
 	} catch (e) { /* 特征库列表不可用时仍可手填 ID */ }
 }
 
+async function loadWhitelist() {
+	try {
+		const r = await api.appfilterWhitelist()
+		wl.value = asArr(r && r.list)
+	} catch (e) { /* 白名单接口不可用时不影响规则页 */ }
+}
+
+async function loadAdv() {
+	try {
+		const r = await api.appFilterAdv()
+		adv.value = { enable: Number(r && r.enable) || 0 }
+	} catch (e) { /* 同上 */ }
+}
+
+async function addWl() {
+	const mac = wlMac.value.trim()
+	if (!/^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/.test(mac)) { err.value = "MAC 格式应为 AA:BB:CC:DD:EE:FF"; return }
+	try {
+		await api.addAppfilterWhitelist(mac)
+		wlMac.value = ''
+		msg.value = "已加入白名单"
+		await loadWhitelist()
+	} catch (e) { err.value = "添加失败：" + e.message }
+}
+
+async function delWl(mac) {
+	if (!window.confirm("把 " + mac + " 移出白名单？")) return
+	try {
+		await api.delAppfilterWhitelist(mac)
+		await loadWhitelist()
+	} catch (e) { err.value = "删除失败：" + e.message }
+}
+
+async function saveAdv(on) {
+	try {
+		await api.setAppFilterAdv(on)
+		adv.value = { enable: on ? 1 : 0 }
+		msg.value = on ? "应用过滤已启用" : "应用过滤已停用"
+	} catch (e) { err.value = "保存失败：" + e.message }
+}
+
 async function block(a) {
 	reset()
 	name.value = '拒绝 ' + (a.name || ('app' + a.id))
@@ -147,7 +193,7 @@ async function block(a) {
 	await save()
 }
 
-onMounted(() => { load(); loadApps(); timer = setInterval(load, 10000) })
+onMounted(() => { load(); loadApps(); loadWhitelist(); loadAdv(); timer = setInterval(load, 10000) })
 onUnmounted(() => clearInterval(timer))
 </script>
 
@@ -157,6 +203,8 @@ onUnmounted(() => clearInterval(timer))
 
 	<Tabs v-model="tab" :tabs="[
 		{ id: 'rules', label: '过滤规则', badge: rules.length || undefined },
+		{ id: 'whitelist', label: '白名单', badge: wl.length || undefined },
+		{ id: 'adv', label: '高级设置' },
 		{ id: 'live', label: '活跃应用' },
 	]" />
 
@@ -239,6 +287,46 @@ onUnmounted(() => clearInterval(timer))
 		</div>
 	</template>
 
+	<template v-else-if="tab === 'whitelist'">
+		<div class="ds-card">
+			<h3>应用过滤白名单 <span class="tag">{{ wl.length }} 台</span></h3>
+			<div class="hint" style="margin:0 0 12px">
+				白名单里的终端不受应用过滤限制。这个页面原先只在 vendor 的「应用过滤 › 白名单」里，
+				数据接口与那边相同（get/add/del_appfilter_whitelist）。
+			</div>
+			<div class="inline-form">
+				<input class="inp" v-model="wlMac" placeholder="AA:BB:CC:DD:EE:FF" @keyup.enter="addWl" />
+				<button class="btn" @click="addWl">加入白名单</button>
+			</div>
+			<table class="tbl">
+				<thead><tr><th>MAC</th><th>备注</th><th></th></tr></thead>
+				<tbody>
+					<tr v-for="w in wl" :key="w.mac">
+						<td class="mono">{{ w.mac }}</td>
+						<td>{{ w.nickname || w.hostname || '--' }}</td>
+						<td><button class="btn sm danger" @click="delWl(w.mac)">删除</button></td>
+					</tr>
+					<tr v-if="!wl.length"><td colspan="3" class="empty">白名单为空（所有终端都受规则限制）</td></tr>
+				</tbody>
+			</table>
+		</div>
+	</template>
+
+	<template v-else-if="tab === 'adv'">
+		<div class="ds-card">
+			<h3>高级设置</h3>
+			<div class="form-grid">
+				<label>启用应用过滤</label>
+				<label class="switch">
+					<input type="checkbox" :checked="adv.enable === 1" @change="saveAdv($event.target.checked)" />
+					<span class="sl"></span>
+				</label>
+			</div>
+			<div class="hint">
+				对应 vendor「应用过滤 › 高级设置」里的唯一开关（set_app_filter_adv）。关闭后规则仍保留，只是不再下发内核。
+			</div>
+		</div>
+	</template>
 	<template v-else>
 		<div class="ds-card">
 			<h3>当前活跃应用 <span class="tag">{{ live.length }} 个</span></h3>

@@ -1,6 +1,6 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { api } from '../api.js'
+import { api, asArr } from '../api.js'
 import Tabs from '../components/Tabs.vue'
 import AppIcon from '../components/AppIcon.vue'
 
@@ -18,7 +18,7 @@ async function loadBasic() {
 	try {
 		const [info, cls] = await Promise.all([api.feature(), api.featureClassList()])
 		f.value = info
-		classApps.value = (cls && cls.class_list) || []
+		classApps.value = asArr(cls && cls.class_list)
 	} catch (e) { err.value = '加载失败：' + e.message }
 }
 
@@ -39,8 +39,8 @@ async function loadCustom() {
 	err.value = ''
 	try {
 		const [d, cs] = await Promise.all([api.customFeatures(), api.customClasses()])
-		apps.value = (d && d.app_list) || []
-		const list = (cs && cs.class_list) || []
+		apps.value = asArr(d && d.app_list)
+		const list = asArr(cs && cs.class_list)
 		classOpts.value = list
 		if (!draft.value.class_id && list.length) draft.value.class_id = list[0].class_id
 	} catch (e) { err.value = '加载失败：' + e.message }

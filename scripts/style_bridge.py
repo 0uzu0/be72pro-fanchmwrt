@@ -23,7 +23,10 @@
      换成主题变量反而偏离 1:1，且深色模式下官方卡片是 transparent + 浅描边，
      本身已经协调。只有想让它们随主题换色时才开。
 
-  B. --theme 锐捷保留的页面（无线 wireless-mtk.js / 流量整形 eqos.js /
+  注：--fwx 模式自 2.6.0 起已废弃 —— 它改的 luci-app-fwx-resources/common.css 随包下线，
+    vendor 的 fwx 页面也全部下线；保留代码只为历史参考与万一回滚。
+
+B. --theme 锐捷保留的页面（无线 wireless-mtk.js / 流量整形 eqos.js /
      网络加速 turboacc.js）
      经核实这三页是纯 LuCI 表单 API + E('div')，零 class、零内联样式，
      外观 100% 由主题 cascade.css 决定。所以不重写 JS，只补 CSS，
@@ -74,9 +77,10 @@ STRIP_SELECTORS = (
 FWX_BRIDGE = MARK + """
 /* A. 把 fwx 页面里写死的颜色换成主题变量，跟随主题换色与深浅色切换。
    选择器与 common.css 原规则同权重、但后出现，因此覆盖生效。
-   每条规则都带 html:not(.fwx-advanced) 前缀：高级模式要求保持原生 LuCI 外观，
-   menu-fanchmwrt.js 在高级模式下给 <html> 加 .fwx-advanced，整块桥接自动让位。
-   前缀后权重更高，不受加载顺序影响。 */
+   历史上每条规则都带 html:not(.fwx-advanced) 前缀：那时「高级模式」要保持原生 LuCI 外观，
+   menu-fanchmwrt.js 会给 <html> 加 .fwx-advanced 让整块桥接让位。
+   2.6.0 起没有高级模式了，那个 class 不再出现 —— 前缀等价于恒真，保留是为了不动整段 CSS
+   （顺带：级联层不会因此变化，权重仍是 1 个 id 级以上的伪类）。 */
 html:not(.fwx-advanced) body { color: var(--text-color-high, #333); }
 html:not(.fwx-advanced) h1,
 html:not(.fwx-advanced) h2 { color: var(--text-color-highest, #111); }
