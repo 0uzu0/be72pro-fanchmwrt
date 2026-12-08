@@ -142,6 +142,40 @@ def check_shell():
 
 
 # ------------------------------------------------------------------ 3. lua
+def lua_template_blocks(src):
+    """按 LuCI 的规则把 .htm 模板切成 Lua 代码块。
+
+    和 template_parser.c 保持一致：找到 `<%` 后一路找到**第一个** `%>`；
+    `<%` 后紧跟的 `-` 是「裁剪前导空白」标记、`%>` 前的 `-` 是「裁剪尾随空白」标记，
+    两者都不是代码。`#`（注释）/ `+`（include）/ `:`（i18n）不是 Lua，跳过；`=` 是表达式。
+
+    历史事故：旧实现用 `<%(?![-+=#+:])` 正则直接抓内容，没去掉结尾的 `-`，
+    于是 `<% ... -%>` 被当成「代码以减号结尾」→ CI 报 unexpected symbol near '<eof>'。
+    本机没有 lua 解释器时走 fengari 那条路（那个脚本处理了 `-`），所以这个 bug 只在 CI 暴露。
+    """
+    out = []
+    i = 0
+    while True:
+        s = src.find("<%", i)
+        if s < 0:
+            break
+        e = src.find("%>", s + 2)
+        if e < 0:
+            break
+        inner = src[s + 2:e]
+        if inner.startswith("-"):
+            inner = inner[1:].lstrip(" \t")
+        if inner.endswith("-"):
+            inner = inner[:-1].rstrip(" \t")
+        kind = inner[:1]
+        if kind == "=":
+            out.append(("expr", inner[1:]))
+        elif kind not in ("#", "+", ":"):
+            out.append(("code", inner))
+        i = e + 2
+    return out
+
+
 def check_lua():
     """lua 脚本 + LuCI Lua 模板（.htm 里的 <% %>）
 
@@ -173,11 +207,13 @@ def check_lua():
         lua_check(read(f), rel(f))
     n_tpl = 0
     for p in pages:
-        for i, code in enumerate(re.findall(r"<%(?![-+=#+:])(.*?)%>", read(p), re.S)):
+        for i, (kind, code) in enumerate(lua_template_blocks(read(p))):
             if not code.strip():
                 continue
             n_tpl += 1
-            lua_check(code + "\n", "%s[#%d]" % (rel(p), i))
+            # 表达式块要包一层 return(...) 才是合法 chunk；代码块原样编译
+            snippet = ("\nreturn (" + code + "\n)") if kind == "expr" else code + "\n"
+            lua_check(snippet, "%s[#%d]" % (rel(p), i))
     print("  [lua] %d 个脚本 + %d 个模板块" % (len(files), n_tpl))
 
 
