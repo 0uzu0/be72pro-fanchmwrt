@@ -48,29 +48,58 @@ local fails = {}
 local function ok(cond, msg) if not cond then fails[#fails + 1] = msg end end
 
 -- ---------------- LuCI 最小桩 ----------------
+-- 只给 luci-compat 真实提供的那些全局。特别注意：
+--   * 不提供 nixio —— 以前这里塞过一个 nixio 桩，于是「控制器依赖某个全局」
+--     这类 bug 在门禁里永远看不见（真机上 vendor 包一撤就变成 nil，整棵菜单建不出来）。
+--   * index() 期间禁止 require —— 菜单索引构建阶段抛错 = 左侧空白 + 所有页面 404。
 local entries = {}
+local in_index = false
 function entry(p, target, title, order)
 	entries[#entries + 1] = { path = p, target = target, title = title, order = order }
 	return entries[#entries]
 end
 function firstchild() return { type = "firstchild" } end
 function alias(...) return { type = "alias", path = { ... } } end
+function call(name, ...) return { type = "call", ["function"] = name, parameters = { ... } } end
 function module() return {} end
-nixio = { fs = { access = function() return true end } }
 
 local renders = {}
 local fake_tpl = { render = function(name, scope) renders[#renders + 1] = { name = name, scope = scope } end }
 local real_require = require
 function require(m)
+	if in_index then
+		error("index() 里不要 require 模块（" .. tostring(m) .. "）：菜单索引构建阶段抛错会让整棵菜单建不出来")
+	end
 	if m == "luci.template" then return fake_tpl end
 	return real_require(m)
 end
+
+-- 触发一个 entry 的 target：函数直接调；call() 节点按名字取模块里的函数
+local unpack = table.unpack or unpack   -- Lua 5.1 用全局 unpack，5.2+ 用 table.unpack
+local function invoke(target, label)
+	if type(target) == "function" then
+		return target()
+	end
+	if type(target) == "table" and target.type == "call" then
+		local name = target["function"]
+		local fn = _G[name]
+		ok(type(fn) == "function", "call 目标函数不存在：" .. tostring(name) .. "（" .. label .. "）")
+		if type(fn) == "function" then
+			return fn(unpack(target.parameters or {}))
+		end
+	end
+	return nil
+end
+
 
 -- ---------------- controller：多个页面节点 ----------------
 local f = assert(load(SRC_CTRL, "fwx_ui.lua"))
 f()
 ok(type(index) == "function", "fwx_ui.lua 没有定义 index()")
-if type(index) == "function" then index() end
+in_index = true
+local ok_idx, err_idx = pcall(index)
+in_index = false
+ok(ok_idx, "index() 执行失败：" .. tostring(err_idx))
 
 ok(#entries == 8, "entry 数量 = " .. #entries .. "（期望 1 个分组 + 7 个页面）")
 local g1 = entries[1]
@@ -86,9 +115,10 @@ for i = 2, #entries do
 	ok(e.path[3] == id, "第 " .. i .. " 个 entry 路径 = " .. table.concat(e.path, "/"))
 	ok(e.leaf == true, "页面节点必须是 leaf：" .. table.concat(e.path, "/"))
 	ok(type(e.title) == "string" and #e.title > 0, "页面节点缺标题：" .. table.concat(e.path, "/"))
-	ok(type(e.target) == "function", "页面节点 target 应是函数：" .. table.concat(e.path, "/"))
+	ok(type(e.target) == "function" or (type(e.target) == "table" and e.target.type == "call"),
+	   "页面节点 target 应是 call() 或函数：" .. table.concat(e.path, "/"))
 	local before = #renders
-	if type(e.target) == "function" then e.target() end
+	invoke(e.target, table.concat(e.path, "/"))
 	local r = renders[#renders]
 	ok(#renders == before + 1, "页面节点没有调用 template.render：" .. table.concat(e.path, "/"))
 	ok(r and r.name == "fwx_ui/page", "渲染的模板名 = " .. tostring(r and r.name))
@@ -101,7 +131,10 @@ entries, renders = {}, {}
 local g = assert(load(SRC_DASH, "fwx_dashboard.lua"))
 g()
 ok(type(index) == "function", "fwx_dashboard.lua 没有定义 index()")
-if type(index) == "function" then index() end
+in_index = true
+local ok_d, err_d = pcall(index)
+in_index = false
+ok(ok_d, "fwx_dashboard.index() 执行失败：" .. tostring(err_d))
 ok(#entries == 1, "fwx_dashboard entry 数量 = " .. #entries)
 local d = entries[1]
 ok(d and d.target and d.target.type == "alias", "旧仪表盘应是 alias")
@@ -113,7 +146,10 @@ entries, renders = {}, {}
 local s2 = assert(load(SRC_SYS, "fwx_system.lua"))
 s2()
 ok(type(index) == "function", "fwx_system.lua 没有定义 index()")
-if type(index) == "function" then index() end
+in_index = true
+local ok_s, err_s = pcall(index)
+in_index = false
+ok(ok_s, "fwx_system.index() 执行失败：" .. tostring(err_s))
 ok(#entries == 2, "fwx_system entry 数量 = " .. #entries .. "（期望 分组 + alias 两个）")
 local g2 = entries[1]
 ok(g2 and g2.target and g2.target.type == "firstchild", "fwx_system 第一个 entry 应是 fwx_advance 分组节点")

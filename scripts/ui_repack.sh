@@ -104,7 +104,13 @@ put_ui() {
 	mkdir -p "$root/usr/lib/lua/luci/view/fwx_ui" "$root/usr/lib/lua/luci/controller"
 	# 2.6.0 起 controller 渲染的是 fwx_ui/page（视图片段），不再叫 shell.htm
 	cp -f "$SHELL_DIR/page.htm" "$root/usr/lib/lua/luci/view/fwx_ui/page.htm"
-	cp -f "$SHELL_DIR/fwx_ui.lua" "$root/usr/lib/lua/luci/controller/fwx_ui.lua"
+	# 三个 controller 一起换：fwx_ui（页面）、fwx_dashboard / fwx_system（alias 兼容）
+	# 只换 fwx_ui 的话，UI-only 发布修不了其它两个 controller 里的问题（曾经因此踩过）
+	for c in fwx_ui fwx_dashboard fwx_system; do
+		if [ -f "$SHELL_DIR/$c.lua" ]; then
+			cp -f "$SHELL_DIR/$c.lua" "$root/usr/lib/lua/luci/controller/$c.lua"
+		fi
+	done
 	# rpcd ACL（fwx.common + uci）：UI-only 发布也带上，老基础包里通常没有这一份
 	if [ -f "$REPO/patches/ui/acl.d/luci-app-fwx.json" ]; then
 		mkdir -p "$root/usr/share/rpcd/acl.d"
